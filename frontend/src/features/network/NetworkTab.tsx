@@ -1,7 +1,7 @@
 import { Anchor, Button, Card, Group, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { IconArrowBackUp, IconRoute, IconTerminal, IconTerminal2, IconWaveSine } from '@tabler/icons-react';
-import { useQueries } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { EnvironmentBadge, Tag } from '../../components/Badges';
@@ -12,7 +12,7 @@ import { useAction, usePolicy } from '../../hooks/queries';
 import { useConfirm } from '../../hooks/useConfirm';
 import { paths } from '../../paths';
 import { api } from '../../services/api';
-import type { CheckAllRow, Device, FileAddresses, Project } from '../../types/api';
+import type { CheckAllRow, Device, FileAddresses, FilledAddress, Project } from '../../types/api';
 import { connectionOf } from '../devices/connection';
 import { ConsoleWindowDialog } from '../devices/ConsoleWindowDialog';
 import { DeviceMenu } from '../devices/DeviceMenu';
@@ -22,7 +22,8 @@ import { gatewayOf, READ_SWITCH_LINE } from './network';
 
 /**
  * After staging (D-125): the system is reached on the bench or in the network, through its
- * BFW. Each device's network address comes from its file, confirmed by a person. Moving the
+ * BFW. Each device's network address comes from its file: UNDM fills in the ones its file leaves
+ * no doubt about (D-134), a person chooses the others and can change any. Moving the
  * system changes only UNDM's records; it contacts no device and never this PC's network.
  */
 export function NetworkTab({ project, devices }: { project: Project; devices: Device[] }) {
@@ -44,6 +45,19 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
     (p) => (p.reached_via === 'network' ? `${p.name} is reached in the network now` : `${p.name} is back on the bench`), { errorInDialog: true });
   const setGateway = useAction((id: string) => api.setReachedVia(project.id, project.reached_via ?? 'bench', id), 'BFW chosen');
   const missing = devices.filter((d) => !d.network_address);
+  // The addresses its files leave no doubt about are filled in by themselves (D-134), once.
+  const qc = useQueryClient();
+  const [filled, setFilled] = useState<FilledAddress[]>([]);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || network || missing.length === 0) return;
+    asked.current = true;
+    void api.fillNetworkAddresses(project.id).then((got) => {
+      if (got.length === 0) return;
+      setFilled(got);
+      void qc.invalidateQueries();
+    }).catch(() => undefined);
+  }, [network, missing.length, project.id, qc]);
   const readOff = real.length > 0 && policy.data && !policy.data.allow_production_read_only;
   const hints = devices.flatMap((d) => (fileOf.get(d.id)?.route_hint ? [{ device: d, hint: fileOf.get(d.id)!.route_hint! }] : []));
 
@@ -88,6 +102,13 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
           placeholder="Choose the BFW" data={devices.map((d) => ({ value: d.id, label: d.name }))} value={gateway?.id ?? null}
           onChange={(v) => { if (v) setGateway.mutate(v); }} allowDeselect={false} />
       </Card>
+
+      {filled.length > 0 && (
+        <Notice kind="success" title={`UNDM filled in ${filled.length} network ${filled.length === 1 ? 'address' : 'addresses'} from the devices' files`}>
+          Only where a file leaves no doubt: {filled.map((f) => `${f.name} ${f.address} (${f.file}, line ${f.line})`).join('; ')}.
+          Check them below; Change… sets another. Devices still showing Choose… have more than one address that fits.
+        </Notice>
+      )}
 
       {readOff && (
         <Notice kind={network ? 'caution' : 'settled'} live={false}

@@ -49,9 +49,9 @@ Nothing about staging changed. Every step below only **reads** devices; none cha
 
 1. **Update and upgrade the database** (the updater prints the command: `alembic upgrade
    head`). Restart the backend.
-2. **Network addresses.** System page → **In the network** tab. For each device: **Choose from
-   its file…** lists the addresses its file gives it (file and line); UNDM suggests one when
-   the file leaves no doubt. Check it is the address the device has on site; else type it.
+2. **Network addresses.** System page → **In the network** tab. UNDM fills in by itself each
+   address a device's file leaves no doubt about (since v100, D-134) and lists them: check them.
+   For the others, **Choose…** lists the addresses its file gives it (file and line). Check it is the address the device has on site; else type it.
    The modem's address may be in its boot options, not its file: type it if it is missing.
    Note what the **Limits in its file** column says about this PC (send it if a device says
    "This PC is outside them").

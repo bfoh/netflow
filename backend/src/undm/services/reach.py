@@ -317,6 +317,36 @@ def file_addresses(session: Session, device: Device, registry: DriverRegistry,
     }
 
 
+def fill_network_addresses(session: Session, project: Project, registry: DriverRegistry,
+                           actor: str) -> list[dict[str, object]]:
+    """Give each device without a network address the one its files leave no doubt about
+    (the suggestion of D-125), the BFW first since the others' choice can depend on its
+    networks (product owner, 2026-11-30: the suggestions were right, so UNDM sets them).
+    Read offline: nothing is sent to any device. Each one is audited with its file and line;
+    a device whose files leave a choice keeps none, for the person to choose (D-134)."""
+    gateway = default_gateway(project)
+    order = sorted(project.devices,
+                   key=lambda d: (gateway is None or d.id != gateway.id, d.name))
+    filled: list[dict[str, object]] = []
+    for d in order:
+        if d.network_address or d.locked_by_deployment_id:
+            continue
+        candidates = _candidates(session, d, registry)[3]
+        suggested, reason = _suggest(session, d, registry, candidates)
+        source = next((c for c in candidates if c.address == suggested), None)
+        if suggested is None or source is None:
+            continue
+        try:
+            set_network_address(session, d, suggested, actor, source={
+                "source": "file", "file": source.file, "line": source.line,
+                "automatic": True, "reason": reason})
+        except ConflictError:
+            continue  # another device has it: left to the person
+        filled.append({"device_id": d.id, "name": d.name, "address": suggested,
+                       "file": source.file, "line": source.line, "reason": reason})
+    return filled
+
+
 def _suggest(session: Session, device: Device, registry: DriverRegistry,
              candidates: list[Candidate]) -> tuple[str | None, str]:
     """One address only when the files leave no doubt; else the person chooses."""

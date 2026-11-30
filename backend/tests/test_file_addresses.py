@@ -233,3 +233,28 @@ def test_the_files_of_the_latest_staging_plan_are_read_in_step_order(client):
     out = client.get(f"/api/devices/{fw}/file-addresses").json()
     assert [f["name"] for f in out["files"]] == ["base.conf", "site.cfg"]
     assert all(f["loaded"] for f in out["files"])
+
+
+def test_the_suggested_addresses_are_filled_in_by_themselves_bfw_first(client):
+    """D-134 (product owner, 2026-11-30): the suggestions were right, so UNDM sets them;
+    a device whose files leave a choice, or that already has an address, is left alone."""
+    pid, fw, sw, modem = _system(client)
+    client.put(f"/api/devices/{sw}/network-address", json={"address": "198.51.100.12"})
+    filled = client.post(f"/api/projects/{pid}/network-addresses/fill").json()
+    assert [(f["name"], f["address"]) for f in filled] == [
+        ("abc-fw", "198.51.100.1"), ("abc-modem", "198.51.100.31")]  # the BFW first
+    assert filled[0]["file"] == "abc-fw.cfg" and filled[0]["line"] > 0
+    devices = {d["name"]: d for d in client.get(f"/api/projects/{pid}/devices").json()}
+    assert devices["abc-sw-a"]["network_address"] == "198.51.100.12"  # kept as typed
+    assert devices["abc-modem"]["network_address"] == "198.51.100.31"
+    entries = [e for e in client.get("/api/audit").json()
+               if e["action"] == "device.network_address_set" and e["details"].get("automatic")]
+    assert {e["details"]["to"] for e in entries} == {"198.51.100.1", "198.51.100.31"}
+    assert client.post(f"/api/projects/{pid}/network-addresses/fill").json() == []  # once
+
+
+def test_an_address_another_device_has_is_not_filled(client):
+    pid, fw, sw, modem = _system(client)
+    client.put(f"/api/devices/{modem}/network-address", json={"address": "198.51.100.11"})
+    filled = client.post(f"/api/projects/{pid}/network-addresses/fill").json()
+    assert "abc-sw-a" not in [f["name"] for f in filled]  # its suggestion is the modem's now

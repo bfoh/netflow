@@ -16,6 +16,8 @@ ALLOWED = {
     ("services/reach.py", "device.network_address"): "the resolver and its setter",
     ("services/reach.py", "Device.network_address"): "duplicate check in the system",
     ("services/reach.py", "gateway.network_address"): "the BFW needs one to move",
+    ("services/reach.py", "d.network_address or d.locked_by_deployment_id"):
+        "filling only the devices without one (D-134)",
     ("services/reach.py", "d.management_address for d in device.project.devices"):
         "the bench networks, to leave bench addresses out of a file's suggestion",
     ("services/troubleshoot.py", "(d.management_address, \"bench address\")"):

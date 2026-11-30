@@ -1,6 +1,8 @@
 # Development Status
 
-_Last updated: 2026-11-27 — v98, after the **first full hardware run of Stage a system** (a
+_Last updated: 2026-11-30 — v100, network addresses its files leave no doubt about are filled in
+by UNDM (D-134); v99, a port switched off by "Make room" stays off once saved (D-133). Before:
+2026-11-27 — v98, after the **first full hardware run of Stage a system** (a
 new system: FortiGate, Black Box, modem and both 2930F staged; the BBU by its guided steps): a
 2930F that kept its old password gets the approved one at its console setup, a kept interim
 login after a load is a warning, masking gaps closed (D-131). Before: v97, the Flexi BBU's management services read from the unit

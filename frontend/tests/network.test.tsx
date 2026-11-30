@@ -55,6 +55,17 @@ describe('after staging: the system in the network (D-125)', () => {
     expect(JSON.parse(String(put?.init?.body))).toEqual({ via: 'network', gateway_device_id: 'fw' });
   });
 
+  it('the addresses its files leave no doubt about are filled in by themselves (D-134)', async () => {
+    const calls = mockApi({ '/projects/p1': project(), '/projects/p1/devices': [fw, sw], '/policy': policy,
+      '/devices/sw/file-addresses': swFile,
+      '/projects/p1/network-addresses/fill': [{ device_id: 'sw', name: 'abc-sw-a', address: '198.51.100.11',
+        file: 'abc-sw-a.pcc', line: 16, reason: 'The only address its files give it outside the bench.' }] });
+    renderAt('/systems/p1?tab=network');
+    expect(await screen.findByText('UNDM filled in 1 network address from the devices\' files')).toBeInTheDocument();
+    expect(screen.getByText(/abc-sw-a 198.51.100.11 \(abc-sw-a.pcc, line 16\)/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('/network-addresses/fill') && c.init?.method === 'POST')).toHaveLength(1);
+  });
+
   it('the network address is chosen from its file, with the file and line kept', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const calls = mockApi({ '/projects/p1': project(), '/projects/p1/devices': [fw, sw], '/policy': policy,

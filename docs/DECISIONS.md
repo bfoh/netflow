@@ -2255,3 +2255,16 @@ which also saved `interface 2 disable`.
 - The kept-login messages (console setup and file load, D-131) say to switch the device off
   and on first when UNDM switched off one of its ports.
 
+### D-134 Network addresses its files leave no doubt about are filled in by UNDM (2026-11-30)
+
+**Product owner (bench, first real system in the network):** every address UNDM suggested was
+the right one, so why confirm each? Amends D-125, where a person confirmed each address.
+
+**Decision.** When the In the network tab opens on the bench and devices still have no network
+address, UNDM fills in each one whose files leave no doubt (D-125's suggestion: the only
+address off the bench that allows SSH, else the only one off the bench, else the only one in a
+network of the BFW), the BFW first. Read offline; no device is contacted. Each is audited
+(`device.network_address_set`, with file, line, reason and `automatic`). The tab lists what was
+filled; **Change…** sets another. A device whose files leave a choice, whose suggestion another
+device already has, or that has an address already, is left to the person.
+

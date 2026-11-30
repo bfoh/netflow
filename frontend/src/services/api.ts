@@ -1,5 +1,5 @@
 import type {
-  AuditEvent, CheckAllRow, DeviceServices, NetconfHelloReading, ServicesReading, PingAnswer, TraceAnswer, FileAddresses, ReachedVia, BootstrapPreview, BootstrapProfile, BootstrapResult, ConsoleProgress, PciMapping, Compatibility, ConfigDiff, ConfigVersion, CredentialRef, CertificateSubject, Guided, SharedLoginGroup, SharedLoginsResult, ComparedFile, ConfigTemplate, GeneratedFile, LoginDefaults, TemplateFile, TemplateRole, Deployment, DeploymentSummary, Device, DeviceInput, DeviceIntent, DeviceModel, Driver, FirmwareImage, GenerateResult, OperationResult, Policy, Project, SafetySwitch, SerialPort, StagingIndex, StagingPlan, StagingStepInput, Topology, TopologyLink, TopologyLinkInput,
+  AuditEvent, CheckAllRow, DeviceServices, FilledAddress, NetconfHelloReading, ServicesReading, PingAnswer, TraceAnswer, FileAddresses, ReachedVia, BootstrapPreview, BootstrapProfile, BootstrapResult, ConsoleProgress, PciMapping, Compatibility, ConfigDiff, ConfigVersion, CredentialRef, CertificateSubject, Guided, SharedLoginGroup, SharedLoginsResult, ComparedFile, ConfigTemplate, GeneratedFile, LoginDefaults, TemplateFile, TemplateRole, Deployment, DeploymentSummary, Device, DeviceInput, DeviceIntent, DeviceModel, Driver, FirmwareImage, GenerateResult, OperationResult, Policy, Project, SafetySwitch, SerialPort, StagingIndex, StagingPlan, StagingStepInput, Topology, TopologyLink, TopologyLinkInput,
 } from '../types/api';
 
 const ACTOR_KEY = 'undm.actor';
@@ -231,6 +231,7 @@ export const api = {
     request<TraceAnswer>('POST', `/projects/${pid}/troubleshoot/traceroute`, body),
   checkAll: (pid: string, source = 'pc') => request<CheckAllRow[]>('POST', `/projects/${pid}/troubleshoot/check-all`, { source }),
   fileAddresses: (id: string) => request<FileAddresses>('GET', `/devices/${id}/file-addresses`),
+  fillNetworkAddresses: (pid: string) => request<FilledAddress[]>('POST', `/projects/${pid}/network-addresses/fill`),
   setNetworkAddress: (id: string, body: { address: string | null; file?: string | null; line?: number | null }) =>
     request<Device>('PUT', `/devices/${id}/network-address`, body),
   setReachedVia: (pid: string, via: ReachedVia, gatewayDeviceId?: string | null) =>

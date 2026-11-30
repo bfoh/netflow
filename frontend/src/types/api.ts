@@ -81,6 +81,9 @@ export interface CheckAllRow {
   sent?: number; received?: number | null; rtt_ms?: number[]; port?: number; port_open?: boolean; note?: string;
 }
 
+/** A network address UNDM filled in from a device's file, where only one fits (D-134). */
+export interface FilledAddress { device_id: string; name: string; address: string; file: string; line: number; reason: string }
+
 /** What a device's management ports present by themselves (D-130). */
 export interface PortAnswer {
   port: number; kind: 'ssh' | 'https' | 'netconf'; name: string; reference: string; open: boolean;

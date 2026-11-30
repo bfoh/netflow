@@ -74,6 +74,15 @@ def update_project(
     return p
 
 
+@router.post("/{project_id}/network-addresses/fill")
+def fill_network_addresses(project_id: str, session: SessionDep, registry: RegistryDep,
+                           actor: ActorDep) -> list[dict[str, object]]:
+    """Each device without a network address gets the one its files leave no doubt about,
+    the BFW first (D-134). Read offline; no device is contacted. Audited per device."""
+    return reach.fill_network_addresses(session, get_project(session, project_id), registry,
+                                        actor)
+
+
 @router.put("/{project_id}/reached-via", response_model=ProjectOut)
 def set_reached_via(project_id: str, body: ReachedViaIn, session: SessionDep,
                     registry: RegistryDep, actor: ActorDep) -> Project:
