@@ -2239,3 +2239,19 @@ cannot commission (no SCF). Its package ships Nokia's Admin CLI, the next lead (
   host key)". Nothing is built on it; the request to Nokia is for a version that supports
   SBTS 26R2 (or the Admin CLI / Remote Tool). The guided steps stay.
 
+### D-133 A port switched off by "Make room" stays off once the configuration is saved (2026-11-30)
+
+**Bench:** after staging, switch A's port 2 (switched off by B's plan, D-107, unsaved) did not
+come back after a power cycle. Most likely A's configuration had been saved in between: the
+instructions given for setting A's approved password on its console ended with `write memory`,
+which also saved `interface 2 disable`.
+
+**Decision.**
+- While UNDM has a port of a device switched off, its device page (caution) and its console
+  window say not to save its configuration before it has been switched off and on.
+- The Finish checklist, the device page and the bench checklist give the recovery: on its
+  console `configure`, `interface <port> enable`, `write memory` (the counterpart of the
+  `interface <port> disable` UNDM sends).
+- The kept-login messages (console setup and file load, D-131) say to switch the device off
+  and on first when UNDM switched off one of its ports.
+

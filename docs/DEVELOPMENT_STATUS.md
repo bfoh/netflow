@@ -126,6 +126,9 @@ library; intent beyond the first slice; project export/import; persistent job ru
 | Hardware | 2026-11-27: first full run of Stage a system on a new system (FortiGate 101F, LIG1014A, two 2930F, 7705 SAR-Hmc; Flexi BBU by its guided steps) |
 
 ## Known issues and limitations
+- A port switched off by "Make room" (D-107) stays off if the switch's configuration is saved
+  before its power cycle (bench 2026-11-30); UNDM now warns where that can happen and gives the
+  recovery (D-133).
 - A 2930F whose network cable is in during its console setup takes a DHCP address on VLAN 1
   in the bench network; the switch then refuses the setup's address. UNDM stops before saving
   and says how to recover (bench 2026-11-27); the checklist now says to keep the cable out.

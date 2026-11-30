@@ -589,7 +589,9 @@ def bootstrap(console: ArubaOSSwitchConsole, params: BootstrapParams,
                                                 BootstrapStatus.ALREADY_CONFIGURED):
             message += (". The switch kept the password of the login it had (the approved "
                         "login was refused), so that login is now its login in UNDM: set the "
-                        "approved password on its console before it leaves the bench")
+                        "approved password on its console before it leaves the bench (if UNDM "
+                        "switches off one of its ports later, only after it was switched off "
+                        "and on again: saving keeps the port off)")
         if no_password:
             message += (". Note: the switch asked for no password, so it has no manager "
                         "password and SSH with the device's login will fail. Either set the "

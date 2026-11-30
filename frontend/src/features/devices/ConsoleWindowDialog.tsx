@@ -5,11 +5,13 @@ import { useState } from 'react';
 
 import { DialogError } from '../../components/ConfirmDialog';
 import { Hint } from '../../components/Hint';
+import { Notice } from '../../components/Notice';
 import { LoadingLines } from '../../components/Page';
 import { useAction, useSerialPorts } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { Device } from '../../types/api';
 import { CONSOLE_SPEEDS } from './consoleSpeeds';
+import { portOff } from '../stage/roles';
 
 /**
  * A console window on this PC for any real device (D-126): PuTTY, else pySerial's terminal,
@@ -45,6 +47,9 @@ function ConsoleForm({ device, port, speed, source, onClose }: {
     <Stack>
       <Text size="sm">Connect the console cable to {device.name} and this PC. UNDM opens a terminal on that port; it types nothing in
         it. What you do there is not part of UNDM's plans or audit.</Text>
+      {portOff(device) && <Notice kind="caution" compact>
+        Port {portOff(device)} of {device.name} is switched off until its next power-on. Do not save its configuration (write
+        memory) before it has been switched off and on, or the port stays off at every start.</Notice>}
       <Select label="COM port of this PC" placeholder={ports.isLoading ? 'Looking for ports…' : 'Choose the port'} data={portData}
         value={chosenPort} onChange={setPort} searchable data-autofocus
         description={listed.length === 0 && !ports.isLoading ? 'No serial port found: plug in the USB console cable.' : undefined} />

@@ -1041,6 +1041,9 @@ describe('finishing a system (D-108)', () => {
     });
     renderAt('/stage/p1?step=4');
     expect(await screen.findByText(/port 2 is on again/)).toBeInTheDocument();
+    // D-133: if it was saved in between, the port stays off; the checklist says how to recover.
+    expect(screen.getByText(/its configuration was saved in between/)).toBeInTheDocument();
+    expect(screen.getByText('interface 2 enable')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Test' })).not.toBeInTheDocument();
     const { default: userEvent } = await import('@testing-library/user-event');
     await userEvent.click(screen.getByRole('button', { name: 'It was switched off and on' }));

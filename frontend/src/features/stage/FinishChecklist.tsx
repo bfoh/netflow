@@ -91,6 +91,8 @@ export function FinishChecklist({ project, rows, allStaged, licenseLoaded, ticks
                   after that. Then press</span>
                 <Button size="compact-xs" variant="light" loading={clear.isPending && clear.variables === device.id}
                   onClick={() => clear.mutate(device.id)}>It was switched off and on</Button>
+                <span>If the port stays off after the restart, its configuration was saved in between: on its console{' '}
+                  <code>configure</code>, <code>interface {portOff(device)} enable</code>, <code>write memory</code>.</span>
               </Group>
             );
           })}

@@ -221,7 +221,9 @@ A console that sends nothing at all usually means the switch has not finished st
 plan has a step "Make room". Since v79 (D-107, experimental) it switches off A's management
 port (port 2) in A's running configuration only, nothing saved, and checks that 192.168.1.1
 goes quiet. A answers again after its next power-on. **Switch A off and on before it
-leaves the bench.** Stage A first, then run B's plan; no cable to unplug.
+leaves the bench.** **Do not save A's configuration (`write memory`) before that power cycle**, also
+not for a password: saved, port 2 stays off at every start (bench 2026-11-30). If that happened:
+on A's console `configure`, `interface 2 enable`, `write memory` (D-133). Stage A first, then run B's plan; no cable to unplug.
 
 The spare addresses of v68–v78 could not work (2026-11-26):
 - the 2930F refuses a second address in its own network;

@@ -264,7 +264,9 @@ class DeploymentOrchestrator:
                            "refused: the file did not give the device that password. It still "
                            "answers to the login it had before staging, not the approved one: "
                            "give it the approved password on its console before it leaves the "
-                           "bench", t)
+                           "bench. If UNDM switched off one of its ports, switch it off and on "
+                           "first: saving its configuration before that keeps the port off "
+                           "(D-133)", t)
             elif last.ok and t.kept_previous_login:
                 self._emit(dep, "deploy", "ok", "logged in with the device's previous "
                            "login (set on the unit by hand); the device keeps it", t)

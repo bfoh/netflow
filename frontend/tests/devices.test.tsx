@@ -177,6 +177,23 @@ describe('device menu, tree and watch (D-099)', () => {
   });
 });
 
+describe('a switch with a port switched off by UNDM (D-133)', () => {
+  it('its console window warns not to save before it was switched off and on', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const parked = device({ id: 'pa', name: 'lab-sw-a', observed_facts: { extra: { management_port_off: { port: '2', since: '' } } } as never });
+    mockApi({ '/projects/p1': project, '/projects/p1/devices': [parked],
+      '/devices/pa/console-settings': { console_port: 'COM3', console_speed: 9600, source: 'HPE documentation', speeds: [] },
+      '/provisioning/serial-ports': [{ port: 'COM3', description: 'USB Serial Port', hardware_id: '' }] });
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-sw-a' }));
+    await userEvent.click(await screen.findByText('Open console window…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Console window · lab-sw-a' });
+    expect(await within(dialog).findByText(/Port 2 of lab-sw-a is switched off until its next power-on/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Do not save its configuration/)).toBeInTheDocument();
+  });
+});
+
 describe('management services of the Flexi BBU (D-130)', () => {
   const bbu = device({ id: 'b1', name: 'lab-bbu', manufacturer: 'Nokia', category: 'other', model: 'FSMF',
     driver_id: 'guided.nokia.flexi', management_address: '192.168.255.1', credential_ref_id: null,

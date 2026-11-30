@@ -284,10 +284,13 @@ export function DeviceDetailPage() {
 function PortOff({ device }: { device: Device }) {
   const clear = useAction(() => api.clearPortOff(device.id), 'UNDM expects it at its address again');
   return (
-    <Notice kind="settled" mb="md" title={`Port ${portOff(device)} off until its next power-on`}
+    <Notice kind="caution" mb="md" title={`Port ${portOff(device)} off until its next power-on`}
       action={<Button size="xs" variant="default" loading={clear.isPending} onClick={() => clear.mutate(undefined)}>It was switched off and on</Button>}>
       UNDM switched off its management port so another device could take {device.management_address}. Nothing was saved on
       it: after it is switched off and on it answers at {device.management_address} again (UNDM notices on the next test).
+      {' '}<b>Do not save its configuration (write memory) before that</b>, or the port stays off at every start. If it
+      stays off after the restart, it was saved: on its console <code>configure</code>, <code>interface {portOff(device)}
+      enable</code>, <code>write memory</code> (D-133).
     </Notice>
   );
 }
