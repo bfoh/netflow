@@ -84,12 +84,9 @@ class Project(TimestampMixin, Base):
     # Its system, a letter and three digits such as B007 (D-114): the modem's and the BBU's
     # files depend on it, and its cells' PCIs come from the team's PCI table.
     system_id: Mapped[str | None] = mapped_column(String(8), nullable=True)
-    # Where UNDM reaches its devices (D-125): "bench" (the staging bench, the bench
-    # addresses) or "network" (after staging, their network addresses through the BFW).
-    reached_via: Mapped[str] = mapped_column(String(10), default="bench",
-                                             server_default="bench")
     # The device of this system that is its BFW (the FortiGate every other device is
-    # reached through in the network). Checked in the service; no foreign key.
+    # reached through in the network, D-125). Its networks tell UNDM when it may try the
+    # devices' network addresses (D-135). Checked in the service; no foreign key.
     network_gateway_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     devices: Mapped[list[Device]] = relationship(

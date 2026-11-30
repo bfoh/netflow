@@ -1,26 +1,34 @@
-"""Where UNDM reaches a device: on the bench or in the network (D-125).
+"""How UNDM reaches a device: at its network address or at its bench address (D-125, D-135).
 
-A system is staged on the bench (each device at its bench address, ``management_address``).
-After staging it is moved to the network: the laptop sits on a port of the system's BFW,
-which routes it to each device's network address, the one its file gave it
-(``network_address``). Every connection UNDM makes, and every window it opens, takes its
-address, port and driver from :func:`reach_of`; nothing else reads those fields to connect.
+Each device keeps its bench address (``management_address``, the one it has on the staging
+bench) and, after staging, its network address (``network_address``, the one its file gives
+it, reached through the system's BFW). UNDM reaches it at either, never one instead of the
+other (D-135, product owner 2026-11-30): it tries the network address first, then the bench
+address (or the console cable), and uses the first whose management port answers. Every
+connection UNDM makes, and every window it opens, takes its address, port and driver from
+:func:`reach_of`; nothing else reads those fields to connect.
 
-Changing devices stays on the bench: plans, console setup, first access and guided steps
-call :func:`require_bench`. In the network the system may be a live site, so its real
-devices are marked production there and UNDM's own logins to them need the start-up
-setting ``UNDM_ALLOW_PRODUCTION_READ_ONLY`` (the existing read gate).
+Two rules come with the network address:
+- UNDM tries a real device's network address only when this PC reaches it from inside a
+  network of the BFW, as its file gives them (:func:`through_bfw`, read offline, nothing
+  sent). Elsewhere (on the bench, with a default route to another network) the same address
+  may belong to a stranger, which must not get the device's login.
+- A real device reached at its network address may be on a live site, so the rules for
+  production devices apply to that connection (:func:`environment_at`): UNDM's own logins
+  need ``UNDM_ALLOW_PRODUCTION_READ_ONLY``; changes need ``UNDM_ALLOW_PRODUCTION_DEPLOYMENTS``
+  and the real-device switch. At its bench address its own environment applies.
 """
 
 from __future__ import annotations
 
 import ipaddress
+import threading
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from undm.db.models import (
     ConfigVersion,
@@ -30,30 +38,31 @@ from undm.db.models import (
     Project,
 )
 from undm.domain.enums import DeviceCategory, DeviceEnvironment
+from undm.drivers.base import Capability
 from undm.drivers.registry import DriverRegistry
 from undm.services import audit
 from undm.services.errors import ConflictError, NotFoundError
 
 Via = Literal["bench", "network"]
-VIAS: tuple[Via, ...] = ("bench", "network")
+VIAS: tuple[Via, ...] = ("network", "bench")  # the order UNDM tries them in
+PROBE_TIMEOUT = 1.5  # seconds for one TCP connection to a management port
 
 
 @dataclass(frozen=True)
 class Reach:
     via: Via
-    address: str  # "" when it has none there yet
+    address: str  # "" when it has none there (or over its console cable)
     port: int | None
     driver_id: str
-    problem: str | None = None  # why UNDM cannot reach it there (no address yet)
-
-
-def via_of(project: Project | None) -> Via:
-    return "network" if project is not None and project.reached_via == "network" else "bench"
+    problem: str | None = None  # why UNDM cannot reach it this way
+    console: bool = False  # over its console cable: no address, nothing to probe
+    no_answer: tuple[str, ...] = ()  # addresses tried before this one that did not answer
+    forbidden: bool = False  # ``problem`` is a rule that forbids it (e.g. production)
 
 
 def network_driver_id(device: Device, registry: DriverRegistry) -> str:
-    """The driver for the device in the network: its driver's network driver where one is
-    declared and known, else its own."""
+    """The driver for the device at its network address: its driver's network driver where
+    one is declared and known, else its own."""
     if device.driver_id in registry:
         other = registry.get(device.driver_id).network_driver_id
         if other and other in registry:
@@ -61,28 +70,211 @@ def network_driver_id(device: Device, registry: DriverRegistry) -> str:
     return device.driver_id
 
 
-def reach_of(device: Device, registry: DriverRegistry, via: Via | None = None) -> Reach:
-    """How UNDM reaches the device: on the bench or in the network (its system's choice
-    unless ``via`` is given; plans always pass "bench")."""
-    where: Via = via or via_of(device.project)
-    if where == "bench":
-        return Reach("bench", device.management_address or "", device.management_port,
-                     device.driver_id)
+def is_simulated(device: Device, registry: DriverRegistry) -> bool:
+    return device.driver_id in registry and registry.get(device.driver_id).info.simulated
+
+
+def _caps(registry: DriverRegistry, driver_id: str) -> frozenset[Capability]:
+    return registry.get(driver_id).info.capabilities if driver_id in registry else frozenset()
+
+
+def _console_only(registry: DriverRegistry, driver_id: str) -> bool:
+    caps = _caps(registry, driver_id)
+    return Capability.SERIAL_CONSOLE in caps and Capability.SSH not in caps
+
+
+def probe_port(where: Reach, registry: DriverRegistry) -> int:
+    """The management port UNDM checks: the device's own, else its driver's usual one."""
+    if where.port:
+        return where.port
+    return (registry.get(where.driver_id).default_management_port
+            if where.driver_id in registry else 22)
+
+
+# -- through the BFW ------------------------------------------------------------------------
+
+def _pc_address_towards(address: str) -> str | None:
+    """This PC's own address on the way to ``address`` (nothing is sent)."""
+    from undm.transfer.hub import local_address_towards
+
+    try:
+        return local_address_towards(address)
+    except OSError:
+        return None
+
+
+# Patched by the tests: which of this PC's addresses the system's routing picks.
+pc_address_towards: Callable[[str], str | None] = _pc_address_towards
+
+
+def bfw_networks(session: Session, project: Project,
+                 registry: DriverRegistry) -> list[ipaddress.IPv4Network]:
+    """The networks of the system's BFW, as its files give its interfaces (its bench network
+    included: a PC on that port with a route through the BFW reaches the others through it)."""
+    gateway = default_gateway(project)
+    if gateway is None:
+        return []
+    nets = [_network_of(c.address, c.prefix) for c in _candidates(session, gateway, registry)[3]]
+    return [n for n in nets if n is not None and 8 <= n.prefixlen < 32]
+
+
+def through_bfw(device: Device, registry: DriverRegistry) -> str | None:
+    """None when this PC reaches the device's network address from inside a network of its
+    system's BFW; else why UNDM does not try that address (read offline, nothing sent)."""
+    project = device.project
     address = device.network_address or ""
-    return Reach("network", address, device.management_port,
-                 network_driver_id(device, registry),
-                 None if address else
-                 f"{device.name} has no network address yet: set it on its system's In the "
-                 "network tab (or move the system back to the bench)")
+    session = object_session(device)
+    if project is None or session is None or not address:
+        return "No network address."
+    gateway = default_gateway(project)
+    if gateway is None:
+        return "Choose the system's BFW on its In the network tab first."
+    nets = bfw_networks(session, project, registry)
+    if not nets:
+        return (f"UNDM reads no networks from {gateway.name}'s file, so it cannot tell that "
+                "this PC is connected to the BFW.")
+    pc = pc_address_towards(address)
+    if pc is None:
+        return f"This PC has no route to {address}."
+    try:
+        inside = any(ipaddress.IPv4Address(pc) in n for n in nets)
+    except ValueError:
+        inside = False  # not an IPv4 address of this PC: not through the BFW
+    if inside:
+        return None
+    return (f"This PC ({pc} on the way to {address}) is not in a network of {gateway.name} "
+            "(the BFW): connect it to a port of the BFW to use network addresses.")
 
 
-def require_bench(project: Project | None, what: str) -> None:
-    """Changes are made on the bench only (D-125): refuse them for a system in the network."""
-    if via_of(project) == "network":
-        name = project.name if project is not None else "This system"
-        raise ConflictError(
-            f"{name} is in the network (reached through its BFW): {what} only on the bench. "
-            "Move the system back to the bench on its In the network tab first.")
+# -- the ways to a device and the one UNDM uses ------------------------------------------------
+
+def paths(device: Device, registry: DriverRegistry, *,
+          need: Capability | None = None) -> list[Reach]:
+    """The ways UNDM can reach the device, in the order it tries them: its network address,
+    then its bench address (or its console cable). With ``need``, only the ways whose driver
+    has that capability (the modem's configuration is loaded over its console). A way UNDM
+    does not try carries its reason in ``problem``."""
+    simulated = is_simulated(device, registry)
+    out: list[Reach] = []
+    if device.network_address:
+        driver_id = network_driver_id(device, registry)
+        if simulated or not _console_only(registry, driver_id):
+            out.append(Reach("network", device.network_address, device.management_port,
+                             driver_id,
+                             None if simulated else through_bfw(device, registry)))
+    console = _console_only(registry, device.driver_id) and not device.management_address
+    if device.management_address or console or not out:
+        out.append(Reach("bench", device.management_address or "", device.management_port,
+                         device.driver_id,
+                         None if device.management_address or console else
+                         f"Device {device.name} has no management address",
+                         console=console))
+    if need is not None:
+        out = [r for r in out if need in _caps(registry, r.driver_id)]
+    return out
+
+
+# Patched by the tests: nothing in the test suite opens a real connection.
+def _answers(address: str, port: int) -> bool:
+    from undm.drivers.ssh.base import tcp_port_open
+
+    return tcp_port_open(address, port, timeout=PROBE_TIMEOUT)
+
+
+answers: Callable[[str, int], bool] = _answers
+
+_last: dict[str, Via] = {}  # device id -> the way that last answered (this process only)
+_last_lock = threading.Lock()
+
+
+def last_used(device_id: str) -> Via | None:
+    with _last_lock:
+        return _last.get(device_id)
+
+
+def remember(device_id: str, via: Via) -> None:
+    with _last_lock:
+        _last[device_id] = via
+
+
+def forget(device_id: str) -> None:
+    with _last_lock:
+        _last.pop(device_id, None)
+
+
+def reach_of(device: Device, registry: DriverRegistry, via: Via | None = None, *,
+             need: Capability | None = None,
+             allowed: Callable[[Reach], str | None] | None = None,
+             probe: bool = True) -> Reach:
+    """How UNDM reaches the device now (D-135): the first of :func:`paths` that is usable,
+    permitted (``allowed`` returns why not, e.g. the production rules) and answers on its
+    management port. Without ``probe`` nothing is sent: the way that answered last, else the
+    first. ``via`` asks for one way only. Simulated devices are not probed."""
+    options = paths(device, registry, need=need)
+    if via is not None:
+        options = [r for r in options if r.via == via]
+    if not options:
+        what = f" with {need.value.removeprefix('supports_').replace('_', ' ')}" if need else ""
+        return Reach(via or "bench", "", device.management_port, device.driver_id,
+                     f"UNDM has no way to reach {device.name}{what}"
+                     + (f" at its {via} address" if via else ""))
+    usable = [r for r in options if r.problem is None]
+    if not usable:
+        return options[0]
+    reasons = {r.via: allowed(r) if allowed is not None else None for r in usable}
+    permitted = [r for r in usable if reasons[r.via] is None]
+
+    def refused(r: Reach) -> Reach:
+        return replace(r, problem=reasons[r.via], forbidden=True)
+
+    last = last_used(device.id)
+    if len(usable) == 1 or not probe or is_simulated(device, registry):
+        if not permitted:
+            return refused(usable[0])
+        if is_simulated(device, registry):
+            return permitted[0]
+        return next((r for r in permitted if r.via == last), permitted[0])
+    silent: list[str] = []
+    answered_refused: Reach | None = None
+    for r in usable:
+        if r.console or answers(r.address, probe_port(r, registry)):
+            remember(device.id, r.via)
+            if reasons[r.via] is None:
+                return replace(r, no_answer=tuple(silent))
+            answered_refused = answered_refused or refused(r)
+            continue
+        silent.append(r.address)
+    if answered_refused is not None or not permitted:
+        # It answers only where a rule forbids it (or no way is permitted): say the rule.
+        return answered_refused or refused(usable[0])
+    fallback = next((r for r in permitted if r.via == last), permitted[0])
+    return replace(fallback, no_answer=tuple(a for a in silent if a != fallback.address))
+
+
+def environment_at(device: Device, where: Reach, registry: DriverRegistry) -> str:
+    """The environment whose rules a connection follows: a real device reached at its network
+    address may be on a live site, so it is production there (D-135); else its own."""
+    if where.via == "network" and not is_simulated(device, registry):
+        return DeviceEnvironment.PRODUCTION.value
+    return device.environment
+
+
+def production_note(device: Device, where: Reach, registry: DriverRegistry,
+                    problem: str | None) -> str | None:
+    """A rule's refusal, saying why a lab device counts as production at its network
+    address (D-135)."""
+    if problem is None or environment_at(device, where, registry) == device.environment:
+        return problem
+    return (f"At its network address ({where.address}) {device.name} may be on a live site, so "
+            f"UNDM applies the rules for production devices there. {problem}")
+
+
+def no_answer_note(where: Reach) -> str:
+    """What else UNDM tried, for a failed connection's message."""
+    if not where.no_answer:
+        return ""
+    return (" (UNDM also tried " + ", ".join(where.no_answer)
+            + ": no answer on its management port)")
 
 
 # -- a device's network address -------------------------------------------------------------
@@ -118,13 +310,14 @@ def set_network_address(session: Session, device: Device, address: str | None, a
     before = device.network_address
     device.network_address = value
     session.flush()
+    forget(device.id)
     if before != value:
         audit.record(session, actor, "device.network_address_set", "device", device.id,
                      details={"from": before, "to": value, **(source or {"source": "typed"})})
     return device
 
 
-# -- moving a system between the bench and the network ----------------------------------------
+# -- the system's BFW -----------------------------------------------------------------------
 
 def default_gateway(project: Project) -> Device | None:
     """The BFW: the one chosen, else the system's only firewall."""
@@ -136,54 +329,18 @@ def default_gateway(project: Project) -> Device | None:
     return firewalls[0] if len(firewalls) == 1 else None
 
 
-def set_reached_via(session: Session, project: Project, via: str, actor: str,
-                    registry: DriverRegistry, *, gateway_device_id: str | None = None
-                    ) -> Project:
-    """Move the system to the network (through its BFW) or back to the bench.
-
-    In the network the system may be a live site: its real devices are marked production,
-    so UNDM's own logins to them need UNDM_ALLOW_PRODUCTION_READ_ONLY. Back on the bench they
-    are lab devices again. Simulated devices keep their environment."""
-    if via not in VIAS:
-        raise ConflictError("Choose 'bench' or 'network'")
-    busy = [d.name for d in project.devices if d.locked_by_deployment_id]
-    if busy:
-        raise ConflictError(f"A plan is running on {', '.join(sorted(busy))}: wait until it "
-                            "has finished")
-    gateway: Device | None = None
-    if gateway_device_id:
-        gateway = next((d for d in project.devices if d.id == gateway_device_id), None)
-        if gateway is None:
-            raise NotFoundError("The BFW must be a device of this system")
-    elif via == "network":
-        gateway = default_gateway(project)
-    if via == "network":
-        if gateway is None:
-            raise ConflictError("Choose the system's BFW (the FortiGate the laptop is "
-                                "connected to) first")
-        if not gateway.network_address:
-            raise ConflictError(f"Set the network address of {gateway.name} (the BFW) first")
-    if gateway is not None:
-        project.network_gateway_id = gateway.id
-    before = via_of(project)
-    marked: list[str] = []
-    if before != via:
-        target_env = (DeviceEnvironment.PRODUCTION if via == "network"
-                      else DeviceEnvironment.LAB).value
-        for d in project.devices:
-            simulated = d.driver_id in registry and registry.get(d.driver_id).info.simulated
-            if not simulated and d.environment != target_env:
-                d.environment = target_env
-                marked.append(d.name)
-    project.reached_via = via
+def set_gateway(session: Session, project: Project, gateway_device_id: str,
+                actor: str) -> Project:
+    """Choose the system's BFW: the FortiGate this PC is connected to in the network."""
+    gateway = next((d for d in project.devices if d.id == gateway_device_id), None)
+    if gateway is None:
+        raise NotFoundError("The BFW must be a device of this system")
+    before = project.network_gateway_id
+    project.network_gateway_id = gateway.id
     session.flush()
-    if before != via or gateway_device_id:
-        audit.record(session, actor, "system.reached_via_changed", "project", project.id,
-                     details={"from": before, "to": via,
-                              "gateway": gateway.name if gateway else None,
-                              "environment": (("production" if via == "network" else "lab")
-                                              if marked else None),
-                              "devices": sorted(marked)})
+    if before != gateway.id:
+        audit.record(session, actor, "system.gateway_set", "project", project.id,
+                     details={"gateway": gateway.name})
     return project
 
 
@@ -240,16 +397,6 @@ def _on_bench(address: str, prefix: int | None, bench: list[str]) -> bool:
     return False
 
 
-def _pc_address_towards(address: str) -> str | None:
-    """This PC's own address on the way to ``address`` (nothing is sent)."""
-    from undm.transfer.hub import local_address_towards
-
-    try:
-        return local_address_towards(address)
-    except OSError:
-        return None
-
-
 @dataclass(frozen=True)
 class Candidate:
     address: str
@@ -297,7 +444,7 @@ def file_addresses(session: Session, device: Device, registry: DriverRegistry,
                    ) -> dict[str, object]:
     """The addresses the device's files give it, read offline, with a suggestion for its
     network address (D-125). Nothing is sent to any device."""
-    pc_address = pc_address or _pc_address_towards
+    pc_address = pc_address or pc_address_towards
     files, loaded, reader, candidates, managers = _candidates(session, device, registry)
     suggested, reason = _suggest(session, device, registry, candidates)
     toward = device.network_address or suggested

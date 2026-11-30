@@ -33,7 +33,7 @@ from undm.drivers.base import Capability, DeviceDriver, OperationResult
 from undm.drivers.registry import DriverRegistry
 from undm.services import audit, pc_tools, reach
 from undm.services import devices as devsvc
-from undm.services.errors import ConflictError, ForbiddenError, NotFoundError
+from undm.services.errors import ConflictError, ForbiddenError, NotFoundError, ServiceError
 from undm.services.policy import Policy
 
 PC = "pc"
@@ -71,7 +71,8 @@ def _owner(project: Project, registry: DriverRegistry, known: list[KnownAddress]
     ids = {k.device_id for k in known if k.address == target}
     devices = [d for d in project.devices if d.id in ids]
     return devices[0] if len(devices) == 1 else next(
-        (d for d in devices if reach.reach_of(d, registry).address == target), None)
+        (d for d in devices if reach.reach_of(d, registry, probe=False).address == target),
+        None)
 
 
 def _check(target: str) -> str:
@@ -103,7 +104,8 @@ def _simulated_trace(project: Project, registry: DriverRegistry, source: str,
                      target: str) -> TraceResult:
     gateway = reach.default_gateway(project)
     hops: list[Hop] = []
-    if (reach.via_of(project) == "network" and gateway is not None
+    in_network = any(d.network_address == target for d in project.devices)
+    if (in_network and gateway is not None
             and gateway.network_address and gateway.network_address != target
             and source != gateway.id):
         hops.append(Hop(1, gateway.network_address, (1.0, 1.0, 1.0)))  # through the BFW
@@ -167,20 +169,32 @@ def traceroute(session: Session, project: Project, registry: DriverRegistry, act
 
 def check_all(session: Session, project: Project, registry: DriverRegistry, actor: str, *,
               source: str = PC, policy: Policy | None = None) -> list[dict[str, Any]]:
-    """Each device of the system at the address UNDM uses: two echo requests and whether its
-    management port accepts a connection (no login). At most 8 at a time."""
-    from undm.drivers.ssh import base as ssh_base
-
+    """Each device of the system at each of its addresses, network then bench (D-135): two
+    echo requests and whether its management port accepts a connection (no login). One row
+    per address; at most 8 at a time. A network address UNDM does not try (this PC is not in
+    a network of the BFW) is reported with the reason, unchecked."""
     if source != PC:
         return _device_check_all(session, project, registry, actor, source, policy)
-    rows = [(d, reach.reach_of(d, registry)) for d in project.devices]
+    # Worked out here (they read the BFW's files); only the checks run in threads.
+    items: list[tuple[Device, reach.Reach | None, str]] = []
+    for d in project.devices:
+        every = reach.paths(d, registry)
+        ways = [r for r in every if not r.console]
+        kind = "simulated" if reach.is_simulated(d, registry) else ""
+        items += [(d, r, kind) for r in ways] or \
+            [(d, None, "console" if any(r.console for r in every) else "")]
 
-    def one(item: tuple[Device, reach.Reach]) -> dict[str, Any]:
-        d, where = item
+    def one(item: tuple[Device, reach.Reach | None, str]) -> dict[str, Any]:
+        d, where, kind = item
+        if where is None:
+            return {"device_id": d.id, "address": "", "via": "bench", "state": "no_address",
+                    "note": "Reached over its console cable only" if kind == "console"
+                    else "No address"}
         row: dict[str, Any] = {"device_id": d.id, "address": where.address, "via": where.via}
-        if not where.address:
-            return {**row, "state": "no_address", "note": where.problem or "No address"}
-        if _simulated(d, registry):
+        if where.problem:
+            return {**row, "state": "not_tried" if where.address else "no_address",
+                    "note": where.problem}
+        if kind == "simulated":
             sim = _simulated_ping(PC, where.address, 2)
             return {**row, "state": "simulated", "sent": 2, "received": sim.received,
                     "port_open": sim.received > 0, "note": SIMULATED_NOTE}
@@ -189,15 +203,18 @@ def check_all(session: Session, project: Project, registry: DriverRegistry, acto
             ping_part: dict[str, Any] = {"sent": 2, "received": received, "rtt_ms": rtts}
         except ConflictError as e:
             ping_part = {"sent": 0, "received": None, "note": str(e)}
-        port = ssh_base.tcp_port_open(where.address, where.port or 22, timeout=2.0)
+        port_no = reach.probe_port(where, registry)
+        port = reach.answers(where.address, port_no)
+        if port:
+            reach.remember(d.id, where.via)
         answered = bool(ping_part.get("received")) or port
-        return {**row, **ping_part, "port": where.port or 22, "port_open": port,
+        return {**row, **ping_part, "port": port_no, "port_open": port,
                 "state": "answers" if answered else "no_answer"}
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(one, rows))
+        results = list(pool.map(one, items))
     audit.record(session, actor, "troubleshoot.check_all", "project", project.id, details={
-        "source": source, "devices": len(results),
+        "source": source, "devices": len(project.devices), "addresses": len(results),
         "answered": sum(1 for r in results if r["state"] in ("answers", "simulated"))})
     return results
 
@@ -217,16 +234,17 @@ def _context(session: Session, device: Device, registry: DriverRegistry,
 
 def _driver_for(device: Device, registry: DriverRegistry, policy: Policy | None,
                 capability: Capability) -> DeviceDriver:
-    simulated = _simulated(device, registry)
-    problem = (policy or Policy()).read_problem(device.name, device.environment, simulated)
-    if problem:
-        raise ForbiddenError(problem)
-    driver = devsvc.build_driver(device, registry)
-    if capability not in driver.capabilities():
+    if not reach.paths(device, registry, need=capability):
         what = "ping" if capability is Capability.PING else "traceroute"
         raise ConflictError(f"UNDM has no documented {what} command for {device.name}: "
                             "choose this PC")
-    return driver
+    try:
+        return devsvc.build_driver(device, registry, need=capability,
+                                   allowed=devsvc.read_rule(device, registry, policy))
+    except ServiceError as e:
+        if isinstance(e, ForbiddenError):
+            raise
+        raise ConflictError(str(e)) from e
 
 
 def _connected(driver: DeviceDriver) -> None:
@@ -288,15 +306,15 @@ def _device_check_all(session: Session, project: Project, registry: DriverRegist
         for d in project.devices:
             if d.id == device.id:
                 continue
-            where = reach.reach_of(d, registry)
-            row: dict[str, Any] = {"device_id": d.id, "address": where.address,
-                                   "via": where.via}
-            if not where.address:
+            # From the BFW, each device at its network address (its bench address is the
+            # bench's, not the network's).
+            address = d.network_address or ""
+            row: dict[str, Any] = {"device_id": d.id, "address": address, "via": "network"}
+            if not address:
                 results.append({**row, "state": "no_address",
-                                "note": where.problem or "No address"})
+                                "note": f"{d.name} has no network address yet"})
                 continue
-            r = driver.ping(where.address, 2,
-                            _context(session, device, registry, where.address))
+            r = driver.ping(address, 2, _context(session, device, registry, address))
             data = dict(r.data or {}) if r.ok else {}
             received = data.get("received")
             results.append({**row, "sent": 2, "received": received,

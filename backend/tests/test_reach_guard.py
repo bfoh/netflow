@@ -1,9 +1,9 @@
-"""Where UNDM connects is decided in one place (D-125).
+"""Where UNDM connects is decided in one place (D-125, D-135).
 
 Every connection takes its address from ``services.reach.reach_of`` through
 ``services.devices.build_driver``. A new read of a device's bench or network address
-elsewhere would connect around it (for example to the bench address of a system that is in
-the network), so any such read must be listed here with its reason."""
+elsewhere would connect around it (for example to a network address this PC does not reach
+through the BFW), so any such read must be listed here with its reason."""
 
 import re
 from pathlib import Path
@@ -15,7 +15,7 @@ ALLOWED = {
     ("services/reach.py", "device.management_address"): "the resolver itself",
     ("services/reach.py", "device.network_address"): "the resolver and its setter",
     ("services/reach.py", "Device.network_address"): "duplicate check in the system",
-    ("services/reach.py", "gateway.network_address"): "the BFW needs one to move",
+    ("services/reach.py", "gateway.network_address"): "the route hint goes through the BFW",
     ("services/reach.py", "d.network_address or d.locked_by_deployment_id"):
         "filling only the devices without one (D-134)",
     ("services/reach.py", "d.management_address for d in device.project.devices"):
@@ -26,16 +26,24 @@ ALLOWED = {
         "every address of the system, to name traceroute hops (no connection)",
     ("services/troubleshoot.py", "gateway.network_address"):
         "a simulated trace passes the BFW (no connection)",
+    ("services/troubleshoot.py", "d.network_address == target"):
+        "a simulated trace to a network address passes the BFW (no connection)",
+    ("services/troubleshoot.py", 'address = d.network_address or ""'):
+        "Check all from the BFW pings each device at its network address, from the BFW",
+    ("services/discovery.py", "read_at == device.network_address"):
+        "the NETCONF login goes to the address whose services were read",
+    ("services/discovery.py", "read_at == device.management_address"):
+        "the NETCONF login goes to the address whose services were read",
     ("services/devices.py", "device.management_address, device.network_address"):
         "masking shared text (no connection)",
     ("services/deployments.py", "from_version=device.management_address"):
-        "plans record the bench address they run at (plans are bench only)",
+        "plans record the bench address: Make room frees it, a restart records it (D-135)",
     ("services/deployments.py", "to_version=device.management_address"):
-        "a restart comes back at its bench address (plans are bench only)",
+        "a restart comes back at its bench address (a network run uses where it was reached)",
     ("services/deployments.py", '"address": device.management_address'):
-        "audit of a verified load on the bench",
+        "audit of switching off the port at the bench address (Make room)",
     ("services/deployments.py", "reached != device.management_address"):
-        "a verified load moved the bench address (plans are bench only)",
+        "a verified load on the bench moved the bench address (bench runs only, D-135)",
     ("services/deployments.py", '"from": device.management_address'):
         "audit of the bench address change",
     ("services/deployments.py", "device.management_address = reached"):

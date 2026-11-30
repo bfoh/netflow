@@ -15,6 +15,7 @@ from undm.drivers.mock.drivers import MockFortiGateDriver
 from undm.drivers.nokia.sar_ssh import NokiaSarSsh
 from undm.drivers.ssh.base import Dialogue
 from undm.drivers.ssh.platforms import ArubaOSSwitchSsh
+from undm.services import reach
 
 TARGET = "198.51.100.11"
 BSD_PING = (f"PING {TARGET} ({TARGET}): 56 data bytes\n"
@@ -128,7 +129,14 @@ def client(tmp_path):
     keyring.set_keyring(previous)
 
 
-def system(c, *, real_fw=False):
+BFW_FILE = ("#config-version=FG101F-7.6.5\nconfig system interface\n"
+            "    edit \"port3\"\n        set ip 198.51.100.1 255.255.255.0\n"
+            "        set allowaccess ping https ssh\n    next\nend\n")
+
+
+def system(c, monkeypatch=None, *, real_fw=False):
+    """A system whose devices have network addresses; this PC is on a port of its BFW and
+    only the network addresses answer (D-135)."""
     pid = c.post("/api/projects", json={"name": "Practice B009"}).json()["id"]
     ref = c.post(f"/api/projects/{pid}/credential-refs", json={"name": "approved"}).json()
     c.put(f"/api/credential-refs/{ref['id']}/secret",
@@ -141,17 +149,24 @@ def system(c, *, real_fw=False):
     sw = c.post(f"/api/projects/{pid}/devices", json={
         "name": "abc-sw-a", "manufacturer": "Aruba", "category": "switch",
         "driver_id": "mock.aruba.aos_switch", "management_address": "192.168.1.1"}).json()["id"]
+    c.post(f"/api/devices/{fw}/configs/import", json={"filename": "abc-fw.cfg",
+                                                      "text": BFW_FILE})
     for did, address in ((fw, "198.51.100.1"), (sw, TARGET)):
         c.put(f"/api/devices/{did}/network-address", json={"address": address})
-    assert c.put(f"/api/projects/{pid}/reached-via", json={"via": "network"}).status_code == 200
+    if monkeypatch is not None:
+        monkeypatch.setattr(reach, "pc_address_towards", lambda target: "198.51.100.50")
+        monkeypatch.setattr(reach, "answers",
+                            lambda address, port: address in ("198.51.100.1", TARGET))
     return pid, fw, sw
 
 
 def test_from_a_production_device_it_needs_the_start_up_setting(client, monkeypatch):
-    pid, fw, sw = system(client, real_fw=True)
+    pid, fw, sw = system(client, monkeypatch, real_fw=True)
     r = client.post(f"/api/projects/{pid}/troubleshoot/ping",
                     json={"source": fw, "target": "203.0.113.5"})
     assert r.status_code == 403 and "UNDM_ALLOW_PRODUCTION_READ_ONLY" in r.json()["error"]
+    assert "At its network address (198.51.100.1) abc-fw may be on a live site" \
+        in r.json()["error"]
 
 
 def test_from_the_bfw_with_the_setting_on(tmp_path, monkeypatch):
@@ -175,7 +190,7 @@ def test_from_the_bfw_with_the_setting_on(tmp_path, monkeypatch):
     try:
         c, _ = make_client(data_dir=str(tmp_path), allow_production_read_only=True)
         with c:
-            pid, fw, sw = system(c, real_fw=True)
+            pid, fw, sw = system(c, monkeypatch, real_fw=True)
             out = c.post(f"/api/projects/{pid}/troubleshoot/ping",
                          json={"source": fw, "target": "203.0.113.5", "count": 2}).json()
             assert (out["received"], out["source"]) == (2, fw)

@@ -8,8 +8,8 @@ from api_helpers import make_client
 from memory_keyring import MemoryKeyring
 
 from undm.drivers.base import Capability
-from undm.drivers.ssh import base as ssh_base
 from undm.services import devices as devsvc
+from undm.services import reach
 
 
 @pytest.fixture
@@ -97,11 +97,11 @@ def test_reachability_reports_each_device_without_logging_in(client, monkeypatch
         "management_address": "192.0.2.11"})
     asked: list[str] = []
 
-    def probe(host, port, timeout=3.0):
+    def probe(host, port):
         asked.append(host)
         return False
 
-    monkeypatch.setattr(ssh_base, "tcp_port_open", probe)
+    monkeypatch.setattr(reach, "answers", probe)
     states = {r["address"]: r["state"] for r in
               client.get(f"/api/projects/{pid}/reachability").json()}
     assert states == {"192.0.2.10": "no_answer", "192.0.2.11": "simulated"}

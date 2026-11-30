@@ -10,11 +10,11 @@ from undm.api.schemas import (
     CredentialRefIn,
     CredentialRefOut,
     CredentialSecretIn,
+    GatewayIn,
     LoginDefaults,
     ProjectIn,
     ProjectOut,
     ProjectPatch,
-    ReachedViaIn,
     SharedLoginGroupOut,
     SharedLoginsResultOut,
     ShareLoginsIn,
@@ -83,15 +83,13 @@ def fill_network_addresses(project_id: str, session: SessionDep, registry: Regis
                                         actor)
 
 
-@router.put("/{project_id}/reached-via", response_model=ProjectOut)
-def set_reached_via(project_id: str, body: ReachedViaIn, session: SessionDep,
-                    registry: RegistryDep, actor: ActorDep) -> Project:
-    """On the bench, or in the network through its BFW (D-125). In the network its real
-    devices are production devices; back on the bench they are lab devices. No device is
+@router.put("/{project_id}/network-gateway", response_model=ProjectOut)
+def set_network_gateway(project_id: str, body: GatewayIn, session: SessionDep,
+                        actor: ActorDep) -> Project:
+    """Choose the system's BFW: the FortiGate this PC is connected to in the network, whose
+    networks tell UNDM when it may try the devices' network addresses (D-135). No device is
     contacted."""
-    p = get_project(session, project_id)
-    return reach.set_reached_via(session, p, body.via, actor, registry,
-                                 gateway_device_id=body.gateway_device_id)
+    return reach.set_gateway(session, get_project(session, project_id), body.device_id, actor)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,5 +1,5 @@
 import { Anchor, Button, Card, Group, Select, Stack, Table, Text, Title } from '@mantine/core';
-import { IconArrowBackUp, IconRoute, IconTerminal, IconTerminal2, IconWaveSine } from '@tabler/icons-react';
+import { IconTerminal, IconTerminal2, IconWaveSine } from '@tabler/icons-react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -9,95 +9,68 @@ import { ActionsHeader, DataTable } from '../../components/DataTable';
 import { Hint } from '../../components/Hint';
 import { Notice } from '../../components/Notice';
 import { useAction, usePolicy } from '../../hooks/queries';
-import { useConfirm } from '../../hooks/useConfirm';
 import { paths } from '../../paths';
 import { api } from '../../services/api';
 import type { CheckAllRow, Device, FileAddresses, FilledAddress, Project } from '../../types/api';
-import { connectionOf } from '../devices/connection';
+import { connectionOf, waysOf } from '../devices/connection';
 import { ConsoleWindowDialog } from '../devices/ConsoleWindowDialog';
 import { DeviceMenu } from '../devices/DeviceMenu';
 import { ChooseNetworkAddress } from './ChooseNetworkAddress';
 import { CopyCommand } from './CopyCommand';
-import { gatewayOf, READ_SWITCH_LINE } from './network';
+import { DEPLOY_SWITCH_LINE, gatewayOf, READ_SWITCH_LINE } from './network';
 
 /**
- * After staging (D-125): the system is reached on the bench or in the network, through its
- * BFW. Each device's network address comes from its file: UNDM fills in the ones its file leaves
- * no doubt about (D-134), a person chooses the others and can change any. Moving the
- * system changes only UNDM's records; it contacts no device and never this PC's network.
+ * After staging (D-125, D-135): UNDM reaches each device at its network address, through the BFW, and at
+ * its bench address: not one or the other. It tries the network address first and uses the first that
+ * answers. Each network address comes from the device's file: UNDM fills in the ones its file leaves no
+ * doubt about (D-134), a person chooses the others and can change any. Nothing here changes a device or
+ * this PC's network settings.
  */
 export function NetworkTab({ project, devices }: { project: Project; devices: Device[] }) {
   const policy = usePolicy();
-  const [ask, confirmDialog] = useConfirm();
   const [choosing, setChoosing] = useState<Device | null>(null);
   const [consoleFor, setConsoleFor] = useState<Device | null>(null);
-  const network = project.reached_via === 'network';
   const gateway = gatewayOf(project, devices);
   const real = devices.filter((d) => d.environment !== 'simulated');
   const files = useQueries({ queries: devices.map((d) => ({
     queryKey: ['file-addresses', d.id], queryFn: () => api.fileAddresses(d.id) })) });
   const fileOf = new Map<string, FileAddresses | undefined>(devices.map((d, i) => [d.id, files[i]?.data]));
   const [checkedFrom, setCheckedFrom] = useState('pc');
-  const check = useAction((source: string) => api.checkAll(project.id, source), (rows) => `Checked ${rows.length} devices`);
-  const bfwPings = !!gateway && connectionOf(gateway).capabilities.includes('supports_ping');
-  const checked = new Map((check.data ?? []).map((r) => [r.device_id, r]));
-  const move = useAction((via: 'bench' | 'network') => api.setReachedVia(project.id, via, gateway?.id ?? null),
-    (p) => (p.reached_via === 'network' ? `${p.name} is reached in the network now` : `${p.name} is back on the bench`), { errorInDialog: true });
-  const setGateway = useAction((id: string) => api.setReachedVia(project.id, project.reached_via ?? 'bench', id), 'BFW chosen');
+  const check = useAction((source: string) => api.checkAll(project.id, source),
+    (rows) => `Checked ${new Set(rows.map((r) => r.device_id)).size} devices at ${rows.length} addresses`);
+  const bfwPings = !!gateway && waysOf(gateway).some((w) => w.capabilities.includes('supports_ping'));
+  const checked = new Map<string, CheckAllRow[]>();
+  for (const r of check.data ?? []) checked.set(r.device_id, [...(checked.get(r.device_id) ?? []), r]);
+  const setGateway = useAction((id: string) => api.setNetworkGateway(project.id, id), 'BFW chosen');
   const missing = devices.filter((d) => !d.network_address);
   // The addresses its files leave no doubt about are filled in by themselves (D-134), once.
   const qc = useQueryClient();
   const [filled, setFilled] = useState<FilledAddress[]>([]);
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current || network || missing.length === 0) return;
+    if (asked.current || missing.length === 0) return;
     asked.current = true;
     void api.fillNetworkAddresses(project.id).then((got) => {
       if (got.length === 0) return;
       setFilled(got);
       void qc.invalidateQueries();
     }).catch(() => undefined);
-  }, [network, missing.length, project.id, qc]);
-  const readOff = real.length > 0 && policy.data && !policy.data.allow_production_read_only;
+  }, [missing.length, project.id, qc]);
+  const withNetwork = real.filter((d) => d.network_address);
+  const readOff = withNetwork.length > 0 && policy.data && !policy.data.allow_production_read_only;
+  const changesOff = withNetwork.length > 0 && policy.data && !policy.data.allow_production_deployments;
   const hints = devices.flatMap((d) => (fileOf.get(d.id)?.route_hint ? [{ device: d, hint: fileOf.get(d.id)!.route_hint! }] : []));
-
-  const askMove = () => ask(network ? {
-    title: `Move ${project.name} back to the bench?`, confirmLabel: 'Move back to the bench', color: 'blue',
-    message: <Stack gap="xs">
-      <Text size="sm">UNDM reaches each device at its bench address again, and its real devices are lab devices again.
-        Plans, console setup and staging steps can be run again. No device is contacted.</Text>
-    </Stack>,
-    onConfirm: () => move.mutateAsync('bench'),
-  } : {
-    title: `Move ${project.name} to the network?`, confirmLabel: 'Move to the network', color: 'blue',
-    message: <Stack gap="xs">
-      <Text size="sm">UNDM then reaches each device at its network address, through {gateway?.name ?? 'the BFW'}. Connect this PC to
-        a port of the BFW. No device is contacted and this PC's network settings are not changed.</Text>
-      {real.length > 0 && <Notice kind="caution" compact>
-        This may be a live site, so its real devices become <b>production</b> devices. UNDM's own logins to them (Test connection,
-        Read information, Back up now, ping and traceroute from a device) then need the start-up setting {READ_SWITCH_LINE}.
-        Ping and traceroute from this PC, and the SSH and console windows, always work.</Notice>}
-      <Text size="sm">Plans, console setup and staging steps only run on the bench.</Text>
-      {missing.length > 0 && <Text size="sm">Still without a network address: {missing.map((d) => d.name).join(', ')}.</Text>}
-    </Stack>,
-    onConfirm: () => move.mutateAsync('network'),
-  });
 
   return (
     <Stack>
-      {confirmDialog}
       <Card withBorder>
-        <Group justify="space-between" align="flex-start" wrap="wrap">
-          <Stack gap={4} maw={720}>
-            <Group gap="xs"><Title order={2}>Where UNDM reaches this system</Title>
-              <Tag tone={network ? 'info' : 'neutral'}>{network ? 'In the network' : 'On the bench'}</Tag></Group>
-            <Text size="sm">{network
-              ? `In the network, through its BFW${gateway ? ` (${gateway.name})` : ''}: each device at its network address.`
-              : 'On the bench: each device at its bench address. After staging, set each network address below, then move it to the network.'}</Text>
-          </Stack>
-          <Button leftSection={network ? <IconArrowBackUp size={16} /> : <IconRoute size={16} />} loading={move.isPending}
-            variant={network ? 'default' : 'filled'} onClick={askMove}>{network ? 'Move back to the bench…' : 'Move to the network…'}</Button>
-        </Group>
+        <Stack gap={4} maw={760}>
+          <Title order={2}>How UNDM reaches this system</Title>
+          <Text size="sm">Each device at its network address, through its BFW, and at its bench address. UNDM tries the network
+            address first and uses the first that answers, so the same pages work on the bench and with this PC on a port of the
+            BFW. It tries a network address only when this PC is in a network of the BFW (read from the BFW’s file): elsewhere the
+            same address could be someone else’s device, which must not get the login.</Text>
+        </Stack>
         <Select mt="md" maw={420} label="Its BFW" description="The FortiGate this PC is connected to in the network; it routes to every other device."
           placeholder="Choose the BFW" data={devices.map((d) => ({ value: d.id, label: d.name }))} value={gateway?.id ?? null}
           onChange={(v) => { if (v) setGateway.mutate(v); }} allowDeselect={false} />
@@ -110,21 +83,22 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
         </Notice>
       )}
 
-      {readOff && (
-        <Notice kind={network ? 'caution' : 'settled'} live={false}
-          title={network ? "UNDM's own logins to these devices are off" : 'In the network, UNDM’s own logins need a start-up setting'}
-          details={<Stack gap={6}>
-            <Text size="sm">Add this line to backend\.env on this PC, then restart the backend:</Text>
+      {(readOff || changesOff) && (
+        <Notice kind="settled" live={false} title="At their network addresses, the rules for production devices apply"
+          details={readOff ? <Stack gap={6}>
+            <Text size="sm">To let UNDM log in at the network addresses, add this line to backend\.env on this PC, then restart the backend:</Text>
             <CopyCommand value={READ_SWITCH_LINE} label="the setting" />
-          </Stack>}>
-          In the network its real devices are production devices. Test connection, Read information and Back up now stay off until the
-          setting is on; they only read. Ping and traceroute from this PC, and the SSH and console windows, work without it.
+          </Stack> : undefined}>
+          The site may be live, so a real device reached at its network address counts as a production device there.
+          {readOff ? ' UNDM’s own logins there (Test connection, Read information, Back up now) need the start-up setting below; without it UNDM uses the bench address.' : ''}
+          {changesOff ? ` Plans there also need ${DEPLOY_SWITCH_LINE} and Real-device changes; without them a plan runs at the bench address.` : ''}
+          {' '}Ping and traceroute from this PC, and the SSH and console windows, always work.
         </Notice>
       )}
 
       <Group justify="space-between" wrap="wrap">
-        <Text size="sm" c="dimmed" maw={640}>Check all pings each device twice at the address UNDM uses (from this PC it also tries its
-          management port). Only this system's addresses.</Text>
+        <Text size="sm" c="dimmed" maw={640}>Check all pings each device twice at each of its addresses, network then bench (from this PC it
+          also tries its management port). From the BFW, at the network addresses only. Only this system's addresses.</Text>
         <Group gap="xs">
           {bfwPings && <Button variant="default" leftSection={<IconWaveSine size={16} />} loading={check.isPending && checkedFrom !== 'pc'}
             onClick={() => { setCheckedFrom(gateway!.id); check.mutate(gateway!.id); }}>Check all from the BFW</Button>}
@@ -133,35 +107,33 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
         </Group>
       </Group>
       <Card withBorder padding={0}>
-        <DataTable label="Devices of this system in the network" rowCount={devices.length} minWidth={900}
+        <DataTable label="Devices of this system in the network" rowCount={devices.length} minWidth={960}
           empty="No devices yet: add them in Stage a system.">
           <Table.Thead><Table.Tr>
-            <Table.Th>Device</Table.Th><Table.Th>Bench address</Table.Th><Table.Th>Network address</Table.Th>
+            <Table.Th>Device</Table.Th><Table.Th>Network address</Table.Th><Table.Th>Bench address</Table.Th>
             <Table.Th>UNDM uses</Table.Th><Table.Th style={{ whiteSpace: 'nowrap' }}>Limits in its file</Table.Th>
             {check.data && <Table.Th>{checkedFrom === 'pc' ? 'Check from this PC' : 'Check from the BFW'}</Table.Th>}<ActionsHeader />
           </Table.Tr></Table.Thead>
           <Table.Tbody>
             {devices.map((d) => {
-              const conn = connectionOf(d);
               const found = fileOf.get(d.id);
-              const ssh = d.environment !== 'simulated' && conn.capabilities.includes('supports_ssh') && !!conn.address;
+              const ssh = d.environment !== 'simulated' && waysOf(d).some((w) => w.address && !w.problem && w.capabilities.includes('supports_ssh'));
               return (
                 <Table.Tr key={d.id}>
                   <Table.Td><Group gap="xs" wrap="nowrap">
                     <Anchor component={Link} to={paths.device(d.id)} fw={600} size="sm" style={{ whiteSpace: 'nowrap' }}>{d.name}</Anchor>
                     <EnvironmentBadge env={d.environment} />{d.id === gateway?.id && <Tag tone="info" size="sm">BFW</Tag>}
                   </Group></Table.Td>
-                  <Table.Td><Text size="sm" ff="monospace">{d.management_address || '—'}</Text></Table.Td>
                   <Table.Td><Group gap="xs" wrap="nowrap">
                     {d.network_address && <Text size="sm" ff="monospace">{d.network_address}</Text>}
                     <Button size="compact-xs" variant={d.network_address ? 'subtle' : 'light'} disabled={!!d.locked_by_deployment_id}
                       onClick={() => setChoosing(d)} aria-label={`Choose the network address of ${d.name} from its file`}>
                       {d.network_address ? 'Change…' : 'Choose…'}</Button>
                   </Group></Table.Td>
-                  <Table.Td><Text size="sm" ff="monospace">{conn.address || '—'}</Text>
-                    {conn.problem && <Text size="xs" c="dimmed">No network address yet</Text>}</Table.Td>
+                  <Table.Td><Text size="sm" ff="monospace">{d.management_address || (consoleCable(d) ? 'console cable' : '—')}</Text></Table.Td>
+                  <Table.Td><Uses device={d} /></Table.Td>
                   <Table.Td><Limits found={found} /></Table.Td>
-                  {check.data && <Table.Td><Checked row={checked.get(d.id)} /></Table.Td>}
+                  {check.data && <Table.Td><Checked rows={checked.get(d.id)} /></Table.Td>}
                   <Table.Td><Group gap={4} wrap="nowrap" justify="flex-end">
                     {d.environment !== 'simulated' && <Button size="compact-xs" variant="default" leftSection={<IconTerminal2 size={12} />}
                       onClick={() => setConsoleFor(d)} aria-label={`Console window for ${d.name}`}>Console…</Button>}
@@ -194,9 +166,42 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
   );
 }
 
-function Checked({ row }: { row?: CheckAllRow }) {
-  if (!row) return <Text size="sm" c="dimmed">—</Text>;
-  if (row.state === 'no_address') return <Text size="sm" c="dimmed">No address</Text>;
+const consoleCable = (d: Device) => waysOf(d).some((w) => w.via === 'bench' && w.console);
+
+/** The way UNDM used last (else the first it tries), and why it does not try the network address if so. */
+function Uses({ device }: { device: Device }) {
+  const conn = connectionOf(device);
+  const network = waysOf(device).find((w) => w.via === 'network');
+  const where = conn.via === 'network' ? 'network' : consoleCable(device) && !conn.address ? 'console cable' : 'bench';
+  return (
+    <Stack gap={2}>
+      <Group gap={6} wrap="nowrap">
+        <Text size="sm" ff="monospace">{conn.address || '—'}</Text>
+        <Tag tone={conn.via === 'network' ? 'info' : 'neutral'} size="sm">{where}</Tag>
+      </Group>
+      <Text size="xs" c="dimmed">{conn.answered ? 'Answered last' : device.network_address ? 'Tried first, else the bench' : 'Its only address'}</Text>
+      {network?.problem && <Text size="xs" c="dimmed" title={network.problem}>Network address not tried: {network.problem}</Text>}
+    </Stack>
+  );
+}
+
+const VIA_WORD: Record<string, string> = { network: 'Network', bench: 'Bench' };
+
+function Checked({ rows }: { rows?: CheckAllRow[] }) {
+  if (!rows || rows.length === 0) return <Text size="sm" c="dimmed">—</Text>;
+  return (
+    <Stack gap={4}>
+      {rows.map((row) => <Group key={`${row.via}-${row.address}`} gap={6} wrap="nowrap">
+        <Text size="xs" c="dimmed" w={52}>{VIA_WORD[row.via] ?? row.via}</Text>
+        <CheckedTag row={row} />
+      </Group>)}
+    </Stack>
+  );
+}
+
+function CheckedTag({ row }: { row: CheckAllRow }) {
+  if (row.state === 'no_address') return <Text size="sm" c="dimmed" title={row.note}>No address</Text>;
+  if (row.state === 'not_tried') return <Tag tone="neutral" title={row.note}>Not tried</Tag>;
   const replies = row.received === null || row.received === undefined ? null : `${row.received}/${row.sent ?? 2} replies`;
   const port = row.port_open === undefined ? '' : row.port_open ? ' · port open' : ' · port closed';
   const tone = row.state === 'simulated' ? 'simulated' : row.state === 'answers' ? 'success' : 'danger';

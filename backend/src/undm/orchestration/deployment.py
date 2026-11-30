@@ -96,6 +96,9 @@ class DeploymentTarget:
     intended_config: str
     # Serial number recorded in inventory; preflight refuses a device that reports another.
     expected_serial: str | None = None
+    # How the device is reached for this plan: "bench" or "network" (its network address,
+    # through the BFW, D-135). A load only moves the bench address of a bench run.
+    via: str = "bench"
     state: TargetState = TargetState.PENDING
     diff: ConfigDiff | None = None
     backup: ConfigurationBackup | None = None

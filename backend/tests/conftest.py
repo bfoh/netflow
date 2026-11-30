@@ -39,3 +39,19 @@ def _clean_lab():
     reset_simulation()
     yield
     default_lab().clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_reach_probes(monkeypatch):
+    """No test probes a management port or asks this PC's routing to choose between a
+    device's network and bench addresses (D-135): nothing answers, and this PC has no route
+    to a network address, unless a test says otherwise."""
+    from undm.services import reach
+
+    monkeypatch.setattr(reach, "answers", lambda address, port: False)
+    monkeypatch.setattr(reach, "pc_address_towards", lambda address: None)
+    with reach._last_lock:
+        reach._last.clear()
+    yield
+    with reach._last_lock:
+        reach._last.clear()

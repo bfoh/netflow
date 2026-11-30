@@ -151,7 +151,7 @@ def test_the_modem_file_gives_its_interface_addresses():
 def client(tmp_path, monkeypatch):
     previous = keyring.get_keyring()
     keyring.set_keyring(MemoryKeyring())
-    monkeypatch.setattr(reach, "_pc_address_towards", lambda address: "198.51.100.50")
+    monkeypatch.setattr(reach, "pc_address_towards", lambda address: "198.51.100.50")
     c, _ = make_client(data_dir=str(tmp_path))
     with c:
         yield c
@@ -206,7 +206,7 @@ def test_the_route_hint_goes_through_the_bfw_and_is_only_shown(client):
 
 
 def test_a_pc_outside_the_files_limits_is_said(client, monkeypatch):
-    monkeypatch.setattr(reach, "_pc_address_towards", lambda address: "192.0.2.77")
+    monkeypatch.setattr(reach, "pc_address_towards", lambda address: "192.0.2.77")
     pid, fw, sw, modem = _system(client)
     out = client.get(f"/api/devices/{sw}/file-addresses").json()
     assert out["pc_address"] == "192.0.2.77" and out["pc_allowed"] is False

@@ -11,8 +11,7 @@ from api_helpers import make_client
 from memory_keyring import MemoryKeyring
 
 from undm.domain.troubleshoot import Hop, KnownAddress, TargetError, check_target, match_hops
-from undm.drivers.ssh import base as ssh_base
-from undm.services import pc_tools
+from undm.services import pc_tools, reach
 from undm.services import troubleshoot as ts
 from undm.services.errors import ConflictError
 
@@ -130,6 +129,10 @@ def practice(c, real_switch=False):
         "environment": "lab" if real_switch else "simulated",
         "driver_id": "ssh.aruba.aos_switch" if real_switch else "mock.aruba.aos_switch",
         "management_address": "192.168.1.1"}).json()["id"]
+    c.post(f"/api/devices/{fw}/configs/import", json={
+        "filename": "abc-fw.cfg", "text": "#config-version=FG101F-7.6.5\n"
+        "config system interface\n    edit \"port3\"\n"
+        "        set ip 198.51.100.1 255.255.255.0\n    next\nend\n"})
     c.put(f"/api/devices/{fw}/network-address", json={"address": "198.51.100.1"})
     c.put(f"/api/devices/{sw}/network-address", json={"address": "198.51.100.11"})
     return pid, fw, sw
@@ -145,10 +148,8 @@ def test_a_simulated_target_starts_no_program(client):
     assert logged and logged[0]["details"]["simulated"] is True
 
 
-def test_in_the_network_a_simulated_trace_goes_through_the_bfw(client):
+def test_a_simulated_trace_to_a_network_address_goes_through_the_bfw(client):
     pid, fw, sw = practice(client)
-    assert client.put(f"/api/projects/{pid}/reached-via",
-                      json={"via": "network"}).status_code == 200
     out = client.post(f"/api/projects/{pid}/troubleshoot/traceroute",
                       json={"target": "198.51.100.11"}).json()
     assert [(h["address"], h["device_id"]) for h in out["hops"]] == [
@@ -198,16 +199,21 @@ def test_one_traceroute_at_a_time_from_one_place(client):
         lock.release()
 
 
-def test_check_all_covers_only_the_systems_addresses(client, monkeypatch):
+def test_check_all_covers_only_the_systems_addresses_both_of_each(client, monkeypatch):
     pid, fw, sw = practice(client, real_switch=True)
-    client.put(f"/api/projects/{pid}/reached-via", json={"via": "network"})
     pinged: list[str] = []
     monkeypatch.setattr(pc_tools, "runner", lambda argv, timeout: pinged.append(argv[-1])
                         or PING_EN.replace("Request timed out.\n", ""))
-    monkeypatch.setattr(ssh_base, "tcp_port_open", lambda host, port, timeout=3.0: True)
-    rows = {r["device_id"]: r for r in client.post(
+    monkeypatch.setattr(reach, "pc_address_towards", lambda target: "198.51.100.50")
+    monkeypatch.setattr(reach, "answers", lambda address, port: True)
+    rows = {(r["device_id"], r["via"]): r for r in client.post(
         f"/api/projects/{pid}/troubleshoot/check-all", json={}).json()}
-    assert rows[fw]["state"] == "simulated"
-    assert rows[sw]["state"] == "answers" and rows[sw]["address"] == "198.51.100.11"
-    assert pinged == ["198.51.100.11"]  # only the real device's address in use
+    assert {k: r["state"] for k, r in rows.items() if k[0] == fw} == {
+        (fw, "network"): "simulated", (fw, "bench"): "simulated"}
+    assert rows[(sw, "network")]["state"] == "answers"
+    assert rows[(sw, "network")]["address"] == "198.51.100.11"
+    assert rows[(sw, "bench")]["state"] == "answers"
+    assert rows[(sw, "bench")]["address"] == "192.168.1.1"
+    # Only the real device's two addresses are pinged.
+    assert sorted(pinged) == ["192.168.1.1", "198.51.100.11"]
     assert any(a["action"] == "troubleshoot.check_all" for a in client.get("/api/audit").json())

@@ -35,7 +35,7 @@ export function DeviceTable({ devices, showProject, projectNames, selected: oute
   /** Selection shared with another view (the system tree). */
   selected?: string[]; onSelectedChange?: (ids: string[]) => void;
   /** Live reachability by device id, when watched (D-099). */
-  reach?: Map<string, Reachability['state']>;
+  reach?: Map<string, Reachability>;
 }) {
   const [inner, setInner] = useState<string[]>([]);
   const selected = outer ?? inner;
@@ -133,7 +133,7 @@ export function DeviceTable({ devices, showProject, projectNames, selected: oute
                 <Table.Td><Checkbox aria-label={`Select ${d.name}`} checked={sel.includes(d.id)} onChange={() => toggle(d.id)} /></Table.Td>
                 <Table.Td>
                   <Group gap={4} wrap="nowrap">
-                    {reach && <ReachDot state={reach.get(d.id)} />}
+                    {reach && <ReachDot row={reach.get(d.id)} />}
                     <DeviceMenu device={d} onDelete={() => askDelete([d])} />
                     <Anchor component={Link} to={paths.device(d.id)} fw={600} size="sm">{d.name}</Anchor>
                     {d.locked_by_deployment_id && <Tooltip label="A plan is running on this device"><IconLock size={14} /></Tooltip>}

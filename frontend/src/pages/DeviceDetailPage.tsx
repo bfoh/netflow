@@ -22,7 +22,7 @@ import { useAction, useDevice, useDeviceLog, useDrivers } from '../hooks/queries
 import { showSuccess } from '../services/notify';
 import { DeviceMenu } from '../features/devices/DeviceMenu';
 import { TroubleshootPanel } from '../features/troubleshoot/TroubleshootPanel';
-import { connectionOf, inNetwork } from '../features/devices/connection';
+import { waysOf } from '../features/devices/connection';
 import { api } from '../services/api';
 import type { Device } from '../types/api';
 import { portOff } from '../features/stage/roles';
@@ -87,8 +87,7 @@ function Overview({ d }: { d: Device }) {
           <Row k="Model" v={`${d.manufacturer} ${d.model}`} />
           <Row k="Role" v={d.role} />
           <Row k="Bench address" v={<Text size="sm" ff="monospace">{d.management_address}</Text>} />
-          {(d.network_address || inNetwork(d)) && <Row k="Network address" v={<Text size="sm" ff="monospace">
-            {d.network_address || 'Not set yet'}</Text>} />}
+          {d.network_address && <Row k="Network address" v={<Text size="sm" ff="monospace">{d.network_address}</Text>} />}
           <Row k="Login" v={d.capabilities.includes('supports_guided_staging')
             ? <Text size="sm">None needed: UNDM never logs in to it</Text>
             : <LoginSelect projectId={d.project_id} size="xs" maw={260} label={null} placeholder="None yet: choose one"
@@ -244,7 +243,7 @@ export function DeviceDetailPage() {
       <PageHeader title={d.name}
         breadcrumbs={crumbs}
         badges={<><EnvironmentBadge env={d.environment} />{d.provisioning_status !== 'planned' && <StateBadge state={d.provisioning_status} />}</>}
-        description={`${d.manufacturer} ${d.model}${connectionOf(d).address ? ` · ${connectionOf(d).address}` : ''}${inNetwork(d) ? ' (in the network)' : ''}`}
+        description={`${d.manufacturer} ${d.model}${addresses(d)}`}
         secondary={<Button variant="default" leftSection={<IconEdit size={16} />} onClick={openEdit} disabled={!!d.locked_by_deployment_id}>Edit</Button>}
         primary={<Button leftSection={<IconPlugConnected size={16} />} loading={test.isPending} onClick={() => test.mutate(undefined)}>Test connection</Button>}
         more={<DeviceMenu device={d} size="lg" onEdit={openEdit} onDelete={() => ask({
@@ -293,4 +292,10 @@ function PortOff({ device }: { device: Device }) {
       enable</code>, <code>write memory</code> (D-133).
     </Notice>
   );
+}
+
+/** Its addresses for the header: network first, then bench, as UNDM tries them (D-135). */
+function addresses(d: Device): string {
+  const shown = waysOf(d).filter((w) => w.address).map((w) => (d.network_address ? `${w.address} (${w.via})` : w.address));
+  return shown.length ? ` · ${shown.join(' · ')}` : '';
 }

@@ -18,9 +18,9 @@ from undm.db.models import CredentialRef, Device
 from undm.drivers.base import Capability, DeviceDriver
 from undm.drivers.registry import DriverRegistry
 from undm.security import credentials as creds
-from undm.services import app_settings, audit
+from undm.services import app_settings, audit, reach
 from undm.services import devices as devsvc
-from undm.services.errors import ConflictError, ForbiddenError, NotFoundError
+from undm.services.errors import ConflictError, NotFoundError
 from undm.services.policy import Policy
 
 NETCONF_PORT = 830
@@ -45,16 +45,15 @@ def last(device: Device) -> dict[str, Any]:
     return {k: extra[k] for k in ("services", "netconf_hello") if isinstance(extra.get(k), dict)}
 
 
-def _driver(device: Device, registry: DriverRegistry, policy: Policy | None) -> DeviceDriver:
+def _driver(device: Device, registry: DriverRegistry, policy: Policy | None,
+            via: reach.Via | None = None) -> DeviceDriver:
     if device.driver_id not in registry:
         raise ConflictError(f"Unknown driver {device.driver_id!r}")
     info = registry.get(device.driver_id).info
     if Capability.SERVICE_DISCOVERY not in info.capabilities:
         raise ConflictError(f"UNDM reads no management services for {device.name}'s model")
-    problem = (policy or Policy()).read_problem(device.name, device.environment, info.simulated)
-    if problem:
-        raise ForbiddenError(problem)
-    return devsvc.build_driver(device, registry)
+    return devsvc.build_driver(device, registry, via, need=Capability.SERVICE_DISCOVERY,
+                               allowed=devsvc.read_rule(device, registry, policy))
 
 
 def discover(session: Session, device: Device, registry: DriverRegistry, actor: str,
@@ -86,7 +85,12 @@ def netconf_hello(session: Session, device: Device, registry: DriverRegistry, ac
         raise NotFoundError("Login not found")
     if not app_settings.usable_by(ref, device.project_id):
         raise ConflictError("That login belongs to another system")
-    driver = _driver(device, registry, policy)
+    # The login goes to the address whose services were read (D-135: it has two).
+    read_at = services.get("address")
+    via: reach.Via | None = ("network" if read_at and read_at == device.network_address
+                             else "bench" if read_at and read_at == device.management_address
+                             else None)
+    driver = _driver(device, registry, policy, via)
     try:
         credentials = creds.resolve(ref.provider, ref.locator)
     except creds.CredentialResolutionError as e:

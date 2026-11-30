@@ -120,19 +120,17 @@ class ProjectOut(ORM):
     zone: int | None = None  # its files are generated for this zone (D-111)
     system_id: str | None = None  # e.g. B007: the modem's and BBU's files depend on it (D-114)
     # "bench" or "network" (after staging, through its BFW, D-125), and the BFW's device id.
-    reached_via: str = "bench"
     network_gateway_id: str | None = None
     created_at: datetime
     updated_at: datetime
 
 
-class ReachedViaIn(BaseModel):
-    """Move a system to the network (through its BFW) or back to the bench (D-125)."""
+class GatewayIn(BaseModel):
+    """The system's BFW (D-135)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    via: Literal["bench", "network"]
-    gateway_device_id: str | None = None
+    device_id: str
 
 
 class ConsoleWindowIn(BaseModel):
@@ -327,8 +325,21 @@ class DevicePatch(DeviceBase):
     name: str | None = Field(default=None, min_length=1, max_length=120)
 
 
+class PathOut(BaseModel):
+    """One way UNDM reaches the device: its network or its bench address (D-135)."""
+
+    via: str  # network | bench
+    address: str
+    port: int | None = None
+    driver_id: str
+    console: bool = False  # over its console cable (no address)
+    problem: str | None = None  # why UNDM does not try it
+    capabilities: list[str] = []
+
+
 class ConnectionOut(BaseModel):
-    """How UNDM reaches the device now (D-125)."""
+    """How UNDM reaches the device (D-125, D-135): the way that answered last, else the
+    first it tries; and every way it has, in the order it tries them."""
 
     via: str  # bench | network
     address: str
@@ -336,6 +347,8 @@ class ConnectionOut(BaseModel):
     driver_id: str
     capabilities: list[str] = []
     problem: str | None = None
+    answered: bool = False  # this way answered UNDM's last check
+    paths: list[PathOut] = []
 
 
 class DeviceOut(ORM):
@@ -637,6 +650,8 @@ class OperationOut(BaseModel):
     message: str
     data: Any = None
     login_refused: bool = False  # the device refused the login (driver diagnostic)
+    via: str | None = None  # where it was reached: its network or bench address (D-135)
+    address: str | None = None
 
 
 class ApproveIn(BaseModel):

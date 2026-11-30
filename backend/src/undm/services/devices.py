@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
@@ -116,11 +117,40 @@ def _first_access_port(device: Device) -> str | None:
 _CONSOLE_PORT = re.compile(r"[A-Za-z0-9_./:\\-]{1,64}")
 
 
-def build_driver(device: Device, registry: DriverRegistry,
-                 via: reach.Via | None = None) -> DeviceDriver:
-    """The driver for the device where its system reaches it (``via``: plans pass "bench",
-    D-125). The only place a ``DeviceTarget`` is made."""
-    where = reach.reach_of(device, registry, via)
+def read_rule(device: Device, registry: DriverRegistry,
+              policy: Policy | None) -> Callable[[reach.Reach], str | None]:
+    """The rule for UNDM's own logins to the device, for the way it is reached (D-135): at
+    its network address a real device is a production device."""
+    simulated = reach.is_simulated(device, registry)
+
+    def rule(where: reach.Reach) -> str | None:
+        return reach.production_note(device, where, registry, (policy or Policy()).read_problem(
+            device.name, reach.environment_at(device, where, registry), simulated))
+
+    return rule
+
+
+def build_driver(device: Device, registry: DriverRegistry, via: reach.Via | None = None, *,
+                 need: Capability | None = None,
+                 allowed: Callable[[reach.Reach], str | None] | None = None,
+                 probe: bool = True) -> DeviceDriver:
+    """The driver for the device at the address UNDM reaches it at now (D-135)."""
+    return build_driver_at(device, registry, via, need=need, allowed=allowed, probe=probe)[0]
+
+
+def build_driver_at(device: Device, registry: DriverRegistry, via: reach.Via | None = None, *,
+                    need: Capability | None = None,
+                    allowed: Callable[[reach.Reach], str | None] | None = None,
+                    probe: bool = True) -> tuple[DeviceDriver, reach.Reach]:
+    """The driver and the way UNDM reaches the device: its network address or its bench
+    address, the first that answers (``reach.reach_of``; ``need`` and ``allowed`` narrow the
+    ways; without ``probe`` nothing is sent, for a driver that only prepares text). The only
+    place a ``DeviceTarget`` is made. A way that is not permitted raises ForbiddenError."""
+    where = reach.reach_of(device, registry, via, need=need, allowed=allowed, probe=probe)
+    if where.forbidden:
+        raise ForbiddenError(where.problem or f"{device.name}: not permitted")
+    if where.problem:
+        raise ServiceError(where.problem)
     if where.driver_id not in registry:
         raise ServiceError(f"Unknown driver {where.driver_id!r}")
     driver_cls = registry.get(where.driver_id)
@@ -154,16 +184,27 @@ def build_driver(device: Device, registry: DriverRegistry,
             "Logins tab.")
     target = DeviceTarget(device.id, where.address, where.port,
                           console_port=device.console_port)
-    return registry.create(where.driver_id, target, credentials)
+    return registry.create(where.driver_id, target, credentials), where
+
+
+def _caps_of(registry: DriverRegistry, driver_id: str) -> list[str]:
+    return (sorted(c.value for c in registry.get(driver_id).capabilities())
+            if driver_id in registry else [])
 
 
 def connection(device: Device, registry: DriverRegistry) -> dict[str, Any]:
-    """How UNDM reaches the device now, for the screens (menu, web link, Copy address)."""
-    where = reach.reach_of(device, registry)
-    caps = (sorted(c.value for c in registry.get(where.driver_id).capabilities())
-            if where.driver_id in registry else [])
+    """How UNDM reaches the device, for the screens (menu, web link, Copy address): the way
+    that answered last, else the first it tries, with every way it has (D-135). Nothing is
+    sent: the screens never wait for a device."""
+    where = reach.reach_of(device, registry, probe=False)
+    last = reach.last_used(device.id)
     return {"via": where.via, "address": where.address, "port": where.port,
-            "driver_id": where.driver_id, "capabilities": caps, "problem": where.problem}
+            "driver_id": where.driver_id, "capabilities": _caps_of(registry, where.driver_id),
+            "problem": where.problem, "answered": last == where.via,
+            "paths": [{"via": r.via, "address": r.address, "port": r.port,
+                       "driver_id": r.driver_id, "console": r.console, "problem": r.problem,
+                       "capabilities": _caps_of(registry, r.driver_id)}
+                      for r in reach.paths(device, registry)]}
 
 
 def known_addresses(device: Device) -> list[tuple[str, str]]:
@@ -276,24 +317,23 @@ def run_read_only_operation(
             f"{op.value} changes device state; it is only available through an approved "
             "deployment workflow"
         )
-    if device.driver_id in registry:
-        problem = (policy or Policy()).read_problem(
-            device.name, device.environment, registry.get(device.driver_id).info.simulated)
-        if problem:
-            raise ForbiddenError(problem)
-    driver = build_driver(device, registry)
+    driver, where = build_driver_at(device, registry,
+                                    allowed=read_rule(device, registry, policy))
     now = datetime.now(UTC)
     try:
         conn = driver.connect()
         if not conn.ok:
+            message = conn.message + reach.no_answer_note(where)
             audit.record(session, actor, f"device.{op.value}", "device", device.id, "failed",
-                         {"message": conn.message})
-            out: dict[str, Any] = {"status": conn.status.value, "message": conn.message}
+                         {"message": message, "via": where.via})
+            out: dict[str, Any] = {"status": conn.status.value, "message": message,
+                                   "via": where.via, "address": where.address}
             if conn.diagnostics.get("login_refused"):
                 out["login_refused"] = True
             return out
         device.last_connection_at = now
-        if port_off(device):  # it answers again: switched off and on since (D-107)
+        if port_off(device) and where.via == "bench":
+            # It answers at its bench address again: switched off and on since (D-107).
             set_port_off(device, None)
             audit.record(session, actor, "device.management_port_on", "device", device.id)
         if op is DeviceOperation.CHECK_REACHABILITY:
@@ -328,8 +368,10 @@ def run_read_only_operation(
     finally:
         driver.disconnect()
     audit.record(session, actor, f"device.{op.value}", "device", device.id,
-                 result.status.value, {"message": result.message})
-    return {"status": result.status.value, "message": result.message, "data": payload}
+                 result.status.value, {"message": result.message, "via": where.via,
+                                       "address": where.address})
+    return {"status": result.status.value, "message": result.message, "data": payload,
+            "via": where.via, "address": where.address}
 
 
 def sanitized_diagnostics(session: Session, device: Device, registry: DriverRegistry,
@@ -383,13 +425,10 @@ def ssh_command(device: Device, registry: DriverRegistry) -> list[str]:
     the person types it in the window."""
     if device.driver_id in registry and registry.get(device.driver_id).info.simulated:
         raise ConflictError("A simulated device has no SSH server to open")
-    where = reach.reach_of(device, registry)
-    if where.driver_id in registry and \
-            Capability.SSH not in registry.get(where.driver_id).info.capabilities:
-        raise ConflictError(
-            f"UNDM does not reach {device.name} over SSH "
-            + ("in the network" if where.via == "network" else "on the bench")
-            + ": open its console window or its web page instead")
+    where = reach.reach_of(device, registry, need=Capability.SSH)
+    if not reach.paths(device, registry, need=Capability.SSH):
+        raise ConflictError(f"UNDM does not reach {device.name} over SSH: open its console "
+                            "window or its web page instead")
     address = where.address
     if where.problem:
         raise ConflictError(where.problem)
@@ -547,30 +586,35 @@ def open_console(session: Session, device: Device, registry: DriverRegistry,
 
 def reachability(session: Session, project_id: str,
                  registry: DriverRegistry) -> list[dict[str, str]]:
-    """For each device: does its management port accept a TCP connection now? No login,
-    nothing sent. Simulated devices are reported as such."""
+    """For each device: does its management port accept a TCP connection now, at its network
+    address or else at its bench address (D-135)? No login, nothing sent. The way that
+    answers is remembered for the screens. Simulated devices are reported as such."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from undm.drivers.ssh import base as ssh_base
-
     devices = list(session.scalars(select(Device).where(Device.project_id == project_id)))
+    # The ways are worked out here (they read the BFW's files); only the probes run in threads.
+    items = [(d.id, reach.is_simulated(d, registry),
+              [r for r in reach.paths(d, registry) if r.problem is None and not r.console])
+             for d in devices]
 
-    def check(d: Device) -> dict[str, str]:
-        simulated = d.driver_id in registry and registry.get(d.driver_id).info.simulated
-        where = reach.reach_of(d, registry)
-        address = where.address
+    def check(item: tuple[str, bool, list[reach.Reach]]) -> dict[str, str]:
+        device_id, simulated, ways = item
+        if not ways:
+            return {"device_id": device_id, "address": "", "state": "no_address",
+                    "via": "bench"}
         if simulated:
-            state = "simulated"
-        elif not address:
-            state = "no_network_address" if where.via == "network" else "no_address"
-        else:
-            state = ("answers" if ssh_base.tcp_port_open(address, where.port or 22,
-                                                         timeout=2.0) else "no_answer")
-        return {"device_id": d.id, "address": address or "", "state": state,
-                "via": where.via}
+            return {"device_id": device_id, "address": ways[0].address, "state": "simulated",
+                    "via": ways[0].via}
+        for r in ways:
+            if reach.answers(r.address, reach.probe_port(r, registry)):
+                reach.remember(device_id, r.via)
+                return {"device_id": device_id, "address": r.address, "state": "answers",
+                        "via": r.via}
+        return {"device_id": device_id, "address": ways[0].address, "state": "no_answer",
+                "via": ways[0].via}
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        return list(pool.map(check, devices))
+        return list(pool.map(check, items))
 
 
 # -- one device's log (D-099) ---------------------------------------------------------------

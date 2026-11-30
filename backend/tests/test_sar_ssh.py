@@ -134,13 +134,14 @@ def test_network_drivers_match_their_bench_driver():
         assert registry.get(str(network)).network_driver_id is None
 
 
-def test_in_the_network_the_modem_gets_its_ssh_driver(tmp_path):
+def test_in_the_network_the_modem_gets_its_ssh_driver(tmp_path, monkeypatch):
     import keyring
     from api_helpers import make_client
     from memory_keyring import MemoryKeyring
 
     from undm.db.models import Device
     from undm.services import devices as devsvc
+    from undm.services import reach
 
     previous = keyring.get_keyring()
     keyring.set_keyring(MemoryKeyring())
@@ -162,10 +163,15 @@ def test_in_the_network_the_modem_gets_its_ssh_driver(tmp_path):
             with factory() as s:
                 bench = devsvc.build_driver(s.get(Device, modem), default_registry())
             assert isinstance(bench, NokiaSarConsole) and not isinstance(bench, NokiaSarSsh)
+            c.post(f"/api/devices/{fw}/configs/import", json={
+                "filename": "abc-fw.cfg", "text": "#config-version=FG101F-7.6.5\n"
+                "config system interface\n    edit \"port3\"\n"
+                "        set ip 198.51.100.1 255.255.255.0\n    next\nend\n"})
             c.put(f"/api/devices/{fw}/network-address", json={"address": "198.51.100.1"})
             c.put(f"/api/devices/{modem}/network-address", json={"address": "198.51.100.31"})
-            assert c.put(f"/api/projects/{pid}/reached-via",
-                         json={"via": "network"}).status_code == 200
+            # This PC on a port of the BFW, the modem answering at its network address.
+            monkeypatch.setattr(reach, "pc_address_towards", lambda target: "198.51.100.50")
+            monkeypatch.setattr(reach, "answers", lambda address, port: True)
             out = c.get(f"/api/devices/{modem}").json()
             assert out["connection"]["driver_id"] == "ssh.nokia.sar"
             assert "supports_ssh" in out["connection"]["capabilities"]

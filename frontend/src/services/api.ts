@@ -105,7 +105,8 @@ async function download(path: string, fallbackName: string): Promise<string> {
 }
 
 export interface Reachability {
-  device_id: string; address: string; state: 'answers' | 'no_answer' | 'simulated' | 'no_address' | 'no_network_address';
+  device_id: string; address: string; state: 'answers' | 'no_answer' | 'simulated' | 'no_address';
+  /** Where it answered (or was last tried): its network or its bench address (D-135). */
   via?: ReachedVia;
 }
 export interface DeviceLogEntry {
@@ -234,8 +235,8 @@ export const api = {
   fillNetworkAddresses: (pid: string) => request<FilledAddress[]>('POST', `/projects/${pid}/network-addresses/fill`),
   setNetworkAddress: (id: string, body: { address: string | null; file?: string | null; line?: number | null }) =>
     request<Device>('PUT', `/devices/${id}/network-address`, body),
-  setReachedVia: (pid: string, via: ReachedVia, gatewayDeviceId?: string | null) =>
-    request<Project>('PUT', `/projects/${pid}/reached-via`, { via, gateway_device_id: gatewayDeviceId ?? null }),
+  setNetworkGateway: (pid: string, deviceId: string) =>
+    request<Project>('PUT', `/projects/${pid}/network-gateway`, { device_id: deviceId }),
   deviceLog: (id: string, masked = false) => request<DeviceLogEntry[]>('GET', `/devices/${id}/log${masked ? '?masked=true' : ''}`),
   clearPortOff: (id: string) => request<Device>('POST', `/devices/${id}/port-off/clear`),
   deleteDevice: (id: string) => request<void>('DELETE', `/devices/${id}`),

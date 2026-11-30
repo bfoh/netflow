@@ -15,7 +15,7 @@ import { factLabel, MAIN_FACTS } from '../../services/labels';
 import { showError, showSuccess } from '../../services/notify';
 import type { Device } from '../../types/api';
 import { paths } from '../../paths';
-import { connectionOf } from './connection';
+import { connectionOf, waysOf } from './connection';
 import { ConsoleWindowDialog } from './ConsoleWindowDialog';
 import { ServicesDialog } from './ServicesDialog';
 
@@ -31,11 +31,11 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
 }) {
   const navigate = useNavigate();
   const real = device.environment !== 'simulated';
-  // Where UNDM reaches it now: its bench address, or its network address after staging (D-125).
+  // UNDM reaches it at its network address or its bench address, the first that answers (D-135); the
+  // menu shows the one that answered last, else the first it tries. Nothing is sent to show it.
   const conn = connectionOf(device);
   const address = conn.address;
-  const network = conn.via === 'network';
-  const benchOnly = network ? 'On the bench only: move the system back to the bench first' : undefined;
+  const ways = waysOf(device).filter((w) => w.address && !w.problem);
   const [info, setInfo] = useState<Device | null>(null);
   const [restartOpen, restart] = useDisclosure();
   const [licenseOpen, license] = useDisclosure();
@@ -51,9 +51,10 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
     return api.device(device.id);
   }, undefined);
   const ssh = useAction(() => api.openSsh(device.id), () => `SSH window opened for ${device.name}: type the password there`);
-  // Reached over its console only (the modem on the bench): a terminal on its console port instead (D-118).
-  const consoleOnly = conn.capabilities.includes('supports_serial_console') && !conn.capabilities.includes('supports_ssh');
-  const hasSsh = conn.capabilities.includes('supports_ssh');
+  // Its own driver reaches it over its console only (the modem): console setup, a terminal on its console
+  // port (D-118); in the network it may also answer over SSH at its network address.
+  const consoleOnly = can(device, 'supports_serial_console') && !can(device, 'supports_ssh');
+  const hasSsh = ways.some((w) => w.capabilities.includes('supports_ssh'));
   const [consoleOpen, consoleWindow] = useDisclosure();
   const [servicesOpen, servicesWindow] = useDisclosure();
   const makeRestart = useAction(() => api.restartPlan(device.id), undefined, { errorInDialog: true });
@@ -88,31 +89,31 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
           aria-label={`Actions for ${device.name}`} data-device-menu=""><IconDots size={size === 'lg' ? 18 : 16} /></ActionIcon></Menu.Target>
         <Menu.Dropdown>
           <Menu.Label>{device.name}</Menu.Label>
-          {network && <Menu.Label>In the network: {address || 'no network address yet'}</Menu.Label>}
+          {device.network_address && <Menu.Label>Network {device.network_address} · bench {device.management_address || 'console cable'}</Menu.Label>}
           {real && hasSsh && address && <Menu.Item leftSection={<IconTerminal size={14} />} onClick={() => ssh.mutate(undefined)}>Open SSH window</Menu.Item>}
           {real && <Menu.Item leftSection={<IconTerminal2 size={14} />} onClick={consoleWindow.open}>Open console window…</Menu.Item>}
           {real && address && <Menu.Item leftSection={<IconWorld size={14} />} component="a" href={`https://${address}`} target="_blank"
             rel="noreferrer" rightSection={<IconExternalLink size={12} />}>Open web page</Menu.Item>}
-          {address && <Menu.Item leftSection={<IconClipboard size={14} />}
-            onClick={() => void navigator.clipboard?.writeText(address).then(() => showSuccess(`Copied ${address}`))}>Copy address</Menu.Item>}
+          {ways.map((w) => <Menu.Item key={w.via} leftSection={<IconClipboard size={14} />}
+            onClick={() => void navigator.clipboard?.writeText(w.address).then(() => showSuccess(`Copied ${w.address}`))}>
+            {ways.length > 1 ? `Copy ${w.via} address` : 'Copy address'}</Menu.Item>)}
           <Menu.Divider />
           <Menu.Item leftSection={<IconInfoCircle size={14} />} onClick={() => check.mutate(undefined, { onSuccess: setInfo })}>Read information</Menu.Item>
           <Menu.Item leftSection={<IconPlugConnected size={14} />} onClick={() => run.mutate({ op: 'check_reachability' })}>Test connection</Menu.Item>
           {can(device, 'supports_service_discovery') && <Menu.Item leftSection={<IconListSearch size={14} />} onClick={servicesWindow.open}>
             Find its management services…</Menu.Item>}
-          {!consoleOnly && <Menu.Item leftSection={<IconActivity size={14} />} onClick={waitUntilAnswers}>Wait until it answers</Menu.Item>}
+          {ways.length > 0 && <Menu.Item leftSection={<IconActivity size={14} />} onClick={waitUntilAnswers}>Wait until it answers</Menu.Item>}
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping…</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconRoute size={14} />}>Traceroute…</Menu.Item>
           <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => run.mutate({ op: 'backup_configuration' })}>Back up now</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'files')} leftSection={<IconFileText size={14} />}>Files and compare</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'log')} leftSection={<IconActivity size={14} />}>Device log</Menu.Item>
           <Menu.Label>Changes the device (approved plan)</Menu.Label>
-          {benchOnly && <Menu.Item disabled>{benchOnly}</Menu.Item>}
-          {can(device, 'supports_restart') && <Menu.Item leftSection={<IconPower size={14} />} disabled={network} onClick={restart.open}>Restart…</Menu.Item>}
-          {can(device, 'supports_license_file') && <Menu.Item leftSection={<IconCertificate size={14} />} disabled={network} onClick={license.open}>Load license…</Menu.Item>}
+          {can(device, 'supports_restart') && <Menu.Item leftSection={<IconPower size={14} />} onClick={restart.open}>Restart…</Menu.Item>}
+          {can(device, 'supports_license_file') && <Menu.Item leftSection={<IconCertificate size={14} />} onClick={license.open}>Load license…</Menu.Item>}
           {(device.driver_id.includes('aos_switch') || consoleOnly) && <Menu.Item component={Link} to={paths.console(device.id)}
-            disabled={network} leftSection={<IconTerminal2 size={14} />}>Console setup</Menu.Item>}
-          <Menu.Item leftSection={<IconRocket size={14} />} disabled={network}
+            leftSection={<IconTerminal2 size={14} />}>Console setup</Menu.Item>}
+          <Menu.Item leftSection={<IconRocket size={14} />}
             onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id }))}>Make a plan…</Menu.Item>
           {onEdit && <><Menu.Divider />
             <Menu.Item leftSection={<IconEdit size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onEdit}>Edit device…</Menu.Item></>}

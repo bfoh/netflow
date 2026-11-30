@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-/** After staging (D-125): a practice system is moved to the network through its BFW, its
- *  simulated devices answer at their network addresses, then it goes back to the bench.
+/** After staging (D-125, D-135): each device of a practice system is reached at its network address
+ *  and at its bench address, the network address first; nothing is moved between the two.
  *  Simulated devices only; fictional names and RFC 5737 addresses. */
-test('a practice system is reached in the network through its BFW, then back on the bench', async ({ page, request }) => {
+test('a practice system is reached at its network addresses and keeps its bench addresses', async ({ page, request }) => {
   const tag = Math.random().toString(36).slice(2, 8);
   const json = async (r: Awaited<ReturnType<typeof request.post>>) => {
     if (!r.ok()) throw new Error(`${r.url()} → ${r.status()} ${await r.text()}`);
@@ -22,42 +22,48 @@ test('a practice system is reached in the network through its BFW, then back on 
   await json(await request.put(`/api/devices/${fw.id}/network-address`, { data: { address: '198.51.100.1' } }));
 
   await page.goto(`/systems/${project.id}?tab=network`);
-  await expect(page.getByRole('heading', { name: 'Where UNDM reaches this system' })).toBeVisible();
-  // The switch's network address, chosen from its file.
+  await expect(page.getByRole('heading', { name: 'How UNDM reaches this system' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Move to the network/ })).toHaveCount(0);
+  // The switch's network address, chosen from its file (UNDM may have filled it in already, D-134).
   await page.getByRole('button', { name: `Choose the network address of abc-sw-${tag} from its file` }).click();
   const chooser = page.getByRole('dialog');
   await expect(chooser.getByText('suggested', { exact: true })).toBeVisible();
   await chooser.getByRole('button', { name: 'Use 198.51.100.11' }).click();
   await expect(chooser).toBeHidden();
 
-  await page.getByRole('button', { name: 'Move to the network…' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Move to the network' }).click();
-  await expect(page.getByRole('button', { name: 'Move back to the bench…' })).toBeVisible();
   const table = page.getByRole('table', { name: 'Devices of this system in the network' });
-  await expect(table.getByRole('row', { name: new RegExp(`abc-sw-${tag}`) }).getByText('198.51.100.11').first()).toBeVisible();
+  const row = table.getByRole('row', { name: new RegExp(`abc-sw-${tag}`) });
+  await expect(row.getByText('198.51.100.11').first()).toBeVisible();
+  await expect(row.getByText('192.168.1.1').first()).toBeVisible();  // the bench address is kept
 
+  // Check all from this PC: each address of each device, network then bench.
+  await page.getByRole('button', { name: 'Check all from this PC' }).click();
+  await expect(table.getByRole('columnheader', { name: 'Check from this PC' })).toBeVisible();
+  await expect(row.getByText('Network', { exact: true })).toBeVisible();
+  await expect(row.getByText('Bench', { exact: true })).toBeVisible();
   // Check all from the BFW (D-128): the simulated FortiGate pings the others in one session.
   await page.getByRole('button', { name: 'Check all from the BFW' }).click();
   await expect(table.getByRole('columnheader', { name: 'Check from the BFW' })).toBeVisible();
 
-  // UNDM's own test reaches the simulated unit at its network address.
+  // UNDM's own test reaches the simulated unit at its network address first; the bench address stays.
   const test1 = await json(await request.post(`/api/devices/${sw.id}/operations/check_reachability`));
   expect(test1.status).toBe('success');
-  // Plans stay on the bench.
-  const refused = await request.post(`/api/devices/${sw.id}/restart-plan`);
-  expect(refused.status()).toBe(409);
-
-  await page.getByRole('button', { name: 'Move back to the bench…' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Move back to the bench' }).click();
-  await expect(page.getByRole('button', { name: 'Move to the network…' })).toBeVisible();
-  const back = await json(await request.get(`/api/devices/${sw.id}`));
-  expect(back.connection.address).toBe('192.168.1.1');
+  expect(test1.via).toBe('network');
+  const device = await json(await request.get(`/api/devices/${sw.id}`));
+  expect(device.connection.paths.map((p: { via: string; address: string }) => `${p.via} ${p.address}`))
+    .toEqual(['network 198.51.100.11', 'bench 192.168.1.1']);
+  // Plans are made as well (D-135): either address.
+  const plan = await request.post(`/api/devices/${sw.id}/restart-plan`);
+  expect(plan.status()).toBe(201);
 
   // Troubleshoot (D-128): a simulated target starts no program.
   await page.goto(`/devices/${sw.id}?tab=troubleshoot`);
-  await expect(page.getByLabel('To', { exact: true })).toHaveValue('192.168.1.1');
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue('198.51.100.11');
   await page.getByRole('button', { name: 'Ping', exact: true }).click();
   await expect(page.getByText('Simulated: nothing was sent.')).toBeVisible();
   await page.getByRole('button', { name: 'Traceroute', exact: true }).click();
-  await expect(page.getByRole('table', { name: 'Hops to 192.168.1.1' }).getByRole('link', { name: `abc-sw-${tag}` })).toBeVisible();
+  // Through the BFW to the network address.
+  const hops = page.getByRole('table', { name: 'Hops to 198.51.100.11' });
+  await expect(hops.getByRole('link', { name: `abc-fw-${tag}` })).toBeVisible();
+  await expect(hops.getByRole('link', { name: `abc-sw-${tag}` })).toBeVisible();
 });

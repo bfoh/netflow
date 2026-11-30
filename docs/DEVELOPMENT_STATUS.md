@@ -1,7 +1,9 @@
 # Development Status
 
-_Last updated: 2026-11-30 — v100, network addresses its files leave no doubt about are filled in
-by UNDM (D-134); v99, a port switched off by "Make room" stays off once saved (D-133). Before:
+_Last updated: 2026-11-30 — v101, each device is reached at its network address (through the BFW)
+and at its bench address, the network address first; no move between the bench and the network;
+production rules follow the address used; changes at either address (D-135). v100, network
+addresses its files leave no doubt about are filled in by UNDM (D-134); v99, a port switched off by "Make room" stays off once saved (D-133). Before:
 2026-11-27 — v98, after the **first full hardware run of Stage a system** (a
 new system: FortiGate, Black Box, modem and both 2930F staged; the BBU by its guided steps): a
 2930F that kept its old password gets the approved one at its console setup, a kept interim
@@ -77,7 +79,7 @@ switches changeable in Settings → Safety, audited (D-082)._
 | Logins for all systems from the systems (v89) | Settings → For all systems → Logins made in the systems: a preview with suggested names (devices' model + user name), editable; one step moves them, merging logins with the same user name and password; devices, plans and the wizard's choices follow (D-115) |
 | Modem configuration load over the console (v90) | The modem's file (from its template) loaded by a plan over the console port its first access saved: line by line, stop at the first refused line unsaved, `admin save`, then log in again and check the system name (D-116). Experimental: passed once on a real modem, 2026-11-26 (149 lines, about one minute, saved and verified; Q-58). Finish staging needs the modem's plan; a modem first accessed before v90 gets its port from that first access (v91) |
 | Console window for every real device (v92, v95) | Device menu, Troubleshoot tab and In the network tab → Open console window…: COM port and speed (the model's documented speed with its source: 2930F 9600, FortiGate 9600, LIG1014A 115200, modem 115200), saved on the device; PuTTY when installed, else pySerial's terminal; refused while UNDM uses the port; audited (D-118, D-126). Only the modem's window has been opened on hardware |
-| In the network (v95) | System page → In the network: the BFW, each device's network address chosen from its file (line shown, one suggested when the file leaves no doubt) or typed, the file's management limits against this PC, Move to the network / back to the bench (real devices production / lab, audited), the start-up line for UNDM's own logins, route hints to copy, Check all from this PC or the BFW. Plans, console setup and guided steps refused in the network; one resolver for every connection, guarded by a source test (D-125). File readers checked locally on the team's files; **not yet run in a real network** |
+| In the network (v95, v101) | System page → In the network: the BFW, each device's network address filled in from its file where it leaves no doubt (D-134), else chosen (line shown) or typed, the file's management limits against this PC, the address UNDM used last, the start-up lines for production rules, route hints to copy, Check all from this PC (each address) or the BFW. Every device is reached at its network address, then its bench address, the first that answers; a network address only when this PC is in a network of the BFW; production rules at the network address; plans at either address (first login and Make room at the bench); one resolver for every connection, guarded by a source test (D-125, D-135). File readers checked locally on the team's files; **not yet run in a real network** |
 | Modem over SSH (v95) | `ssh.nokia.sar`: facts and backup over SSH in the network, nothing changed (D-127). Fake channel only; **not yet run on hardware** |
 | Flexi BBU management services (v97) | Device menu → Find its management services…: SSH, portal and NETCONF ports read without a login (identification line, certificate), the NETCONF <hello> with a chosen login (one attempt, no request), kept and audited, Copy the result (D-130). Loopback test servers and the simulated twin only; **not yet run on a BBU** (Q-66) |
 | Ping and traceroute (v95) | Device page → Troubleshoot: from this PC (Windows ping/tracert, refused elsewhere), from the BFW or the device where its driver documents a command (FortiOS, 2930F, modem ping only); hops named by device, shared addresses as candidates; raw output kept; audited (D-128). Synthetic output only; **not yet run on hardware** |
@@ -155,6 +157,11 @@ secondary flash done once on a new unit (2026-11-19/23); file load: **succeeded 
 FortiGate 101F staging.
 
 ## Next milestone
+**v101 in the network** (isolated test network, cabled as on site): this PC on a BFW port; the
+checklist's "What is new in v101" (`vendor-support/staging-wizard-bench.md`): Check all from this
+PC shows both addresses of each device; the device menu's Test connection answers at the network
+address; on the bench, the same pages use the bench addresses (D-135).
+
 **v97 on the bench**: on the staged Flexi BBU, device menu → **Find its management services…**,
 then, if NETCONF answers, **Read its NETCONF capabilities** with the BBU's login; send the
 copied result (Q-66). In parallel the product owner asks Nokia Q-65. The BBU's driver is

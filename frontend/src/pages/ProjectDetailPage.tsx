@@ -103,7 +103,7 @@ export function ProjectDetailPage() {
   const [watch, setWatch] = useWatch(projectId);
   const [view, setView] = useView();
   const reach = useReachability(projectId, watch);
-  const reachMap = new Map((reach.data ?? []).map((r) => [r.device_id, r.state]));
+  const reachMap = new Map((reach.data ?? []).map((r) => [r.device_id, r]));
   const [params, setParams] = useSearchParams();
   // Tab names before D-120 still open the right tab.
   const raw = params.get('tab') ?? 'devices';
@@ -129,7 +129,7 @@ export function ProjectDetailPage() {
       <Tabs value={tab} onChange={(v) => setParams(v && v !== 'devices' ? { tab: v } : {}, { replace: true })} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="devices">Devices ({devices.data?.length ?? 0})</Tabs.Tab>
-          <Tabs.Tab value="network">In the network{p.reached_via === 'network' ? ' (now)' : ''}</Tabs.Tab>
+          <Tabs.Tab value="network">In the network</Tabs.Tab>
           <Tabs.Tab value="plans">Plans ({deployments.data?.length ?? 0})</Tabs.Tab>
           <Tabs.Tab value="logins">Logins</Tabs.Tab>
           <Tabs.Tab value="settings">System settings</Tabs.Tab>

@@ -44,6 +44,27 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v101: both addresses, no move (D-135)
+UNDM reaches every device at its network address (through the BFW) **and** at its bench
+address: it tries the network address first and uses the one that answers. There is no **Move
+to the network** any more; the steps of v95 below stay, without steps 5's Move and 10.
+
+1. **Update and upgrade the database** (`alembic upgrade head`; the updater prints it). A system
+   that had been moved to the network gets its real devices back as lab devices. Restart the
+   backend.
+2. **On the bench** (as now): the In the network tab shows both addresses of each device and
+   "UNDM uses" the bench address (a network address is not tried while this PC is not in a
+   network of the BFW; the tab says why). Plans, console setup and guided steps work as before.
+3. **This PC on a port of the BFW**, with an address in that port's network. **Check all from
+   this PC**: each device shows a *Network* and a *Bench* line. Send a screenshot.
+4. **Test connection** on each device (device menu): the message names where it answered
+   (Network/Bench in the device log). `UNDM_ALLOW_PRODUCTION_READ_ONLY=true` stays in
+   `backend\.env`: at a network address the device counts as production. Without it UNDM uses
+   the bench address, or says the setting is needed when only the network address answers.
+5. Changes at a network address also need `UNDM_ALLOW_PRODUCTION_DEPLOYMENTS=true` and
+   Real-device changes; without them a plan runs at the bench address. Leave that setting off
+   for now: nothing in this run changes a device.
+
 ## What is new in v95: after staging, in the network (D-125 to D-128)
 Nothing about staging changed. Every step below only **reads** devices; none changes them.
 
@@ -56,12 +77,12 @@ Nothing about staging changed. Every step below only **reads** devices; none cha
    Note what the **Limits in its file** column says about this PC (send it if a device says
    "This PC is outside them").
 3. **The BFW**: the FortiGate is chosen by itself (the system's only firewall).
-4. **UNDM's own logins in the network.** The devices become *production* there. To let UNDM
+4. **UNDM's own logins in the network.** At their network addresses the devices count as *production* (since v101, D-135). To let UNDM
    test and read them, add `UNDM_ALLOW_PRODUCTION_READ_ONLY=true` to `backend\.env` and
    restart the backend (the tab shows the line to copy). Without it, only ping/traceroute
    from this PC and the SSH and console windows work, which is fine for a first look.
-5. **Cable**: this PC into a port of the BFW (not the bench switch). Then **Move to the
-   network…** and confirm. If the PC cannot reach a device, the tab shows a `route add …`
+5. **Cable**: this PC into a port of the BFW (not the bench switch). Since v101 there is no move:
+   UNDM uses the network addresses once they answer. If the PC cannot reach a device, the tab shows a `route add …`
    command: an administrator can run it in a Windows command prompt (it lasts until the PC
    restarts). Send whether it was needed (Q-62: does the BFW translate addresses?).
 6. **Check all from this PC**: every device should show its replies and "port open". Then
@@ -74,7 +95,7 @@ Nothing about staging changed. Every step below only **reads** devices; none cha
 9. **Console window…** on each device type (device menu): the speed shown should open a
    working terminal (2930F 9600, FortiGate 9600, LIG1014A 115200, modem 115200). Send
    whether each one worked (Q-60 for the FortiGate).
-10. **Move back to the bench…** when done: the devices are lab devices again.
+10. (Before v101: Move back to the bench. Gone: the bench addresses are always used when they answer.)
 
 ## Before you start (once)
 1. **UNDM v94 installed** (or later). Run the latest `undm_update_vNN.py` in the `undm`

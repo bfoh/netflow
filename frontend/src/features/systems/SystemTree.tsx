@@ -24,7 +24,7 @@ const GROUPS: { key: string; title: string; icon: ReactNode; match: (d: Device) 
  */
 export function SystemTree({ name, devices, selected, onSelectedChange, reach }: {
   name: string; devices: Device[]; selected: string[]; onSelectedChange: (ids: string[]) => void;
-  reach?: Map<string, Reachability['state']>;
+  reach?: Map<string, Reachability>;
 }) {
   const navigate = useNavigate();
   const placed = new Set<string>();
@@ -56,7 +56,7 @@ export function SystemTree({ name, devices, selected, onSelectedChange, reach }:
                   <Checkbox size="xs" aria-label={`Select ${d.name}`} checked={selected.includes(d.id)}
                     onChange={(e) => toggle([d.id], e.currentTarget.checked)} />
                   {g.icon}
-                  {reach && <ReachDot state={reach.get(d.id)} />}
+                  {reach && <ReachDot row={reach.get(d.id)} />}
                   <UnstyledButton onClick={() => void navigate(paths.device(d.id))} style={{ flex: 1, minWidth: 0 }}>
                     <Text size="sm" truncate>{d.name}</Text>
                   </UnstyledButton>

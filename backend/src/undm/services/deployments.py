@@ -12,6 +12,7 @@ import base64
 import hashlib
 import re
 import uuid
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -38,7 +39,7 @@ from undm.domain.lifecycle import (
     interrupted_outcome,
 )
 from undm.domain.validation import Severity
-from undm.drivers.base import ApplyMode, Capability, Credentials
+from undm.drivers.base import ApplyMode, Capability, Credentials, DeviceDriver
 from undm.drivers.fortinet.config_files import configured_hostname as fortinet_hostname
 from undm.drivers.registry import DriverRegistry
 from undm.orchestration.deployment import (
@@ -56,9 +57,10 @@ from undm.orchestration.free_address import FreeAddressOrchestrator
 from undm.orchestration.license import LicenseOrchestrator
 from undm.orchestration.restart import RestartOrchestrator
 from undm.security import credentials as creds
-from undm.services import app_settings, audit, guided
+from undm.services import app_settings, audit, guided, reach
 from undm.services.devices import (
     build_driver,
+    build_driver_at,
     inspect_config,
     latest_config,
     login_after_loading_needed,
@@ -70,7 +72,6 @@ from undm.services.errors import ConflictError, ForbiddenError, NotFoundError
 from undm.services.firmware import FirmwareRepository, device_compatibility
 from undm.services.jobs import DeploymentJobs
 from undm.services.policy import Policy
-from undm.services.reach import require_bench
 from undm.transfer.hub import TransferHub
 from undm.transfer.tftp import TftpServerError
 
@@ -82,6 +83,18 @@ _SETTING_LABELS = {"certificate_subject": "Settings → For all systems → HTTP
                                          "or the system page"}
 
 MAX_STAGING_STEPS = 8
+
+# The way each kind of plan reaches its device (D-135): a bench-only kind, and the capability
+# the driver at that address needs (the modem's file is loaded over its console, not over SSH).
+# A new unit's first login and "Make room" (it frees the bench address) are bench work.
+_WAY: dict[str, tuple[reach.Via | None, Capability | None]] = {
+    "configuration": (None, Capability.CONFIGURATION_APPLY),
+    "firmware": (None, Capability.FIRMWARE_UPGRADE),
+    "restart": (None, Capability.RESTART),
+    "license": (None, Capability.LICENSE_FILE),
+    "first_login": ("bench", None),
+    "free_address": ("bench", None),
+}
 _STEP_WORDS = {"first_login": "first login", "firmware": "firmware",
                "configuration": "load a file", "free_address": "move the other device aside",
                "license": "load the license"}
@@ -127,21 +140,49 @@ class DeploymentService:
         self.firmware_separate_approver = firmware_separate_approver
         self.transfer_hub = transfer_hub
 
-    def _bench_only(self, project_id: str, what: str = "plans are made") -> None:
-        require_bench(self.s.get(Project, project_id), what)
-
-    def _policy_problem(self, device: Device, dry_run: bool,
-                        firmware: bool = False) -> str | None:
+    def _rule(self, device: Device, dry_run: bool, firmware: bool = False
+              ) -> Callable[[reach.Reach], str | None]:
+        """The safety rule for a plan on the device, for the way it is reached (D-135): at
+        its network address a real device is a production device."""
         simulated = self.registry.get(device.driver_id).info.simulated
-        if dry_run:
-            return self.policy.read_problem(device.name, device.environment, simulated)
-        if firmware and not simulated:
-            return self.policy.firmware_problem(device.name, device.environment, simulated)
-        if simulated and device.environment == DeviceEnvironment.PRODUCTION.value \
-                and not self.policy.allow_production_deployments:
-            return (f"{device.name} is a production device; production deployments are "
-                    "disabled by policy")
-        return self.policy.write_problem(device.name, device.environment, simulated)
+
+        def rule(where: reach.Reach) -> str | None:
+            return reach.production_note(device, where, self.registry, check(where))
+
+        def check(where: reach.Reach) -> str | None:
+            env = reach.environment_at(device, where, self.registry)
+            if dry_run:
+                return self.policy.read_problem(device.name, env, simulated)
+            if firmware and not simulated:
+                return self.policy.firmware_problem(device.name, env, simulated)
+            if simulated and env == DeviceEnvironment.PRODUCTION.value \
+                    and not self.policy.allow_production_deployments:
+                return (f"{device.name} is a production device; production deployments are "
+                        "disabled by policy")
+            return self.policy.write_problem(device.name, env, simulated)
+
+        return rule
+
+    def _policy_problem(self, device: Device, dry_run: bool, firmware: bool = False,
+                        kind: str = "configuration") -> str | None:
+        """None when the plan may run on the device at one of its addresses at least (it
+        runs at the first that answers and is permitted, D-135); else why not."""
+        rule = self._rule(device, dry_run, firmware)
+        via, need = _WAY.get(kind, (None, None))
+        ways = [r for r in reach.paths(device, self.registry, need=need)
+                if r.problem is None and (via is None or r.via == via)]
+        if not ways:  # it has no address yet: the rules of its own environment
+            return rule(reach.Reach("bench", "", None, device.driver_id))
+        reasons = [rule(r) for r in ways]
+        return None if any(x is None for x in reasons) else reasons[0]
+
+    def _driver(self, device: Device, kind: str, dry_run: bool
+                ) -> tuple[DeviceDriver, reach.Reach]:
+        """The driver at the address the plan runs at: the first that answers among those
+        its kind can use and the safety rules permit (D-135)."""
+        via, need = _WAY.get(kind, (None, None))
+        return build_driver_at(device, self.registry, via, need=need,
+                               allowed=self._rule(device, dry_run, kind == "firmware"))
 
     # -- helpers --------------------------------------------------------------------
     def _orchestrator(self, rec: DeploymentRecord, *, commit_each_step: bool = False
@@ -175,8 +216,6 @@ class DeploymentService:
         for t in rec.targets:
             device = self.s.get(Device, t.device_id)
             assert device is not None
-            # Plans run on the bench only (D-125); checked again where each one is made.
-            require_bench(device.project, "plans run")
             text = ""
             label: str | None = None
             if t.config_version_id:
@@ -189,15 +228,17 @@ class DeploymentService:
                 elif cfg.kind == "license":
                     label = PurePath(cfg.reference or "license.lic").name[:80]
             serial = (device.observed_facts or {}).get("serial_number")
-            dt = DeploymentTarget(device.id, device.name,
-                                  build_driver(device, self.registry, via="bench"),
-                                  text, expected_serial=serial)
+            driver, where = self._driver(device, rec.kind, rec.dry_run)
+            dt = DeploymentTarget(device.id, device.name, driver, text,
+                                  expected_serial=serial, via=where.via)
             dt.state = TargetState(t.state)
             dt.checkpoint_label = label
             subject = app_settings.effective_certificate(self.s, device.project)
             if subject:
                 dt.settings["certificate_subject"] = subject
             dt.from_version, dt.target_version = t.from_version, t.to_version
+            if rec.kind == "restart" and where.via == "network":
+                dt.target_version = where.address  # it comes back where it was reached
             if rec.kind == "first_login" and device.credential_ref_id:
                 # The login the first login sets on the unit (D-073).
                 dt.credentials_before = self._credentials_for(device, device.credential_ref_id)
@@ -277,7 +318,6 @@ class DeploymentService:
         credentials_after: dict[str, str] | None = None,
         staging: tuple[str, int] | None = None, defer_preview: str | None = None,
     ) -> DeploymentRecord:
-        self._bench_only(project_id)
         if not device_ids:
             raise ConflictError("Select at least one device")
         if len(set(device_ids)) != len(device_ids):
@@ -345,11 +385,10 @@ class DeploymentService:
     def create_first_login(self, project_id: str, device_id: str, actor: str, *,
                            staging: tuple[str, int] | None = None) -> DeploymentRecord:
         """A plan that sets the device's login on a new unit at its first login."""
-        self._bench_only(project_id)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError(f"Device {device_id} not found in project")
-        problem = self._policy_problem(device, False)
+        problem = self._policy_problem(device, False, kind="first_login")
         if problem:
             raise ForbiddenError(problem)
         if not device.credential_ref_id:
@@ -376,12 +415,11 @@ class DeploymentService:
     # -- take a device off its address until its next restart (D-107) -------------------
     def create_free_address(self, project_id: str, device_id: str, actor: str,
                             *, staging: tuple[str, int] | None = None) -> DeploymentRecord:
-        self._bench_only(project_id)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError(f"Device {device_id} not found in project")
         self._check_free_address(device)
-        problem = self._policy_problem(device, False)
+        problem = self._policy_problem(device, False, kind="free_address")
         if problem:
             raise ForbiddenError(problem)
         rec = DeploymentRecord(
@@ -412,7 +450,6 @@ class DeploymentService:
 
     # -- restart a device on request (D-099) --------------------------------------------
     def create_restart(self, project_id: str, device_id: str, actor: str) -> DeploymentRecord:
-        self._bench_only(project_id)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError(f"Device {device_id} not found in project")
@@ -420,7 +457,7 @@ class DeploymentService:
                 self.registry.get(device.driver_id).info.capabilities:
             raise ConflictError(f"UNDM cannot restart {device.name} on request: no verified "
                                 "restart procedure for its model yet")
-        problem = self._policy_problem(device, False)
+        problem = self._policy_problem(device, False, kind="restart")
         if problem:
             raise ForbiddenError(problem)
         rec = DeploymentRecord(
@@ -467,14 +504,13 @@ class DeploymentService:
     def create_license(self, project_id: str, device_id: str, version_id: str,
                        actor: str, *, staging: tuple[str, int] | None = None,
                        defer_preview: str | None = None) -> DeploymentRecord:
-        self._bench_only(project_id)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError(f"Device {device_id} not found in project")
         cfg = self.s.get(ConfigVersion, version_id)
         if cfg is None or cfg.device_id != device_id or cfg.kind != "license":
             raise ConflictError("Choose a license file stored for this device")
-        problem = self._policy_problem(device, False)
+        problem = self._policy_problem(device, False, kind="license")
         if problem:
             raise ForbiddenError(problem)
         rec = DeploymentRecord(
@@ -507,7 +543,6 @@ class DeploymentService:
 
         Step 2 is previewed at its run, once the base file is on the device: a site file
         loaded over an earlier site configuration can be refused part-way (D-070)."""
-        self._bench_only(project_id)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError(f"Device {device_id} not found in project")
@@ -554,7 +589,6 @@ class DeploymentService:
         """Any sequence of first login, firmware and file steps for one device, as one plan
         (D-085). Every step is checked offline before any is made; steps after the first
         are previewed at their run, because the earlier steps change the device."""
-        self._bench_only(project_id)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError(f"Device {device_id} not found in project")
@@ -623,7 +657,7 @@ class DeploymentService:
             if not device.credential_ref_id:
                 raise ConflictError(f"{where}: choose the device's login first (user and the "
                                     "approved password); the first login sets that password")
-            problem = self._policy_problem(device, False)
+            problem = self._policy_problem(device, False, kind="first_login")
         elif step.kind == "firmware":
             img = self.s.get(FirmwareImage, step.image_id) if step.image_id else None
             if img is None:
@@ -635,7 +669,7 @@ class DeploymentService:
             if errors:
                 raise ConflictError(f"{where}: image {img.version} does not fit "
                                     f"{device.name}", details=errors)
-            problem = self._policy_problem(device, False, firmware=True)
+            problem = self._policy_problem(device, False, firmware=True, kind="firmware")
         elif step.kind == "configuration":
             if not step.version_id:
                 raise ConflictError(f"{where}: choose the file to load")
@@ -654,13 +688,13 @@ class DeploymentService:
             if device.driver_id not in self.registry or Capability.LICENSE_FILE not in \
                     self.registry.get(device.driver_id).info.capabilities:
                 raise ConflictError(f"{where}: UNDM cannot load a license on {device.name}")
-            problem = self._policy_problem(device, False)
+            problem = self._policy_problem(device, False, kind="license")
         elif step.kind == "free_address":
             other = self.s.get(Device, step.other_device_id) if step.other_device_id else None
             if other is None or other.project_id != device.project_id or other.id == device.id:
                 raise ConflictError(f"{where}: choose another device of this system")
             self._check_free_address(other)
-            problem = self._policy_problem(other, False)
+            problem = self._policy_problem(other, False, kind="free_address")
         else:
             raise ConflictError(f"Step {n}: unknown kind '{step.kind}'")
         if problem:
@@ -679,7 +713,6 @@ class DeploymentService:
         """One approval for every step still awaiting it; firmware steps take the
         maintenance window given."""
         steps = self.staging_steps(staging_id)
-        self._bench_only(steps[0].project_id, "plans are approved")
         waiting = [r for r in steps if r.state == S.AWAITING_APPROVAL.value]
         if not waiting:
             raise ConflictError("No step of this staging plan is awaiting approval")
@@ -865,7 +898,7 @@ class DeploymentService:
         if unknown:
             raise ConflictError(f"{device.name}: the chosen file has no secret setting "
                                 f"{', '.join(unknown)}")
-        driver = build_driver(device, self.registry, via="bench")
+        driver = build_driver(device, self.registry, probe=False)  # text only: nothing sent
         try:
             driver.prepare_for_device(cfg.text, self._secret_values(device, refs))
         except ValueError as e:
@@ -887,7 +920,6 @@ class DeploymentService:
     def approve(self, deployment_id: str, actor: str, window_start: datetime | None = None,
                 window_end: datetime | None = None) -> DeploymentRecord:
         rec = self.get(deployment_id)
-        self._bench_only(rec.project_id, "plans are approved")
         if rec.state != S.AWAITING_APPROVAL.value:
             raise ConflictError(f"Deployment is not awaiting approval (state {rec.state})")
         dep = self._to_domain(rec)
@@ -910,7 +942,6 @@ class DeploymentService:
         *, dry_run: bool, allow_downgrade: bool = False, also_secondary: bool = False,
         staging: tuple[str, int] | None = None, defer_preview: str | None = None,
     ) -> DeploymentRecord:
-        self._bench_only(project_id)
         if not device_ids:
             raise ConflictError("Select at least one device")
         if len(set(device_ids)) != len(device_ids):
@@ -931,7 +962,7 @@ class DeploymentService:
             device = self.s.get(Device, did)
             if device is None or device.project_id != project_id:
                 raise NotFoundError(f"Device {did} not found in project")
-            problem = self._policy_problem(device, dry_run, firmware=True)
+            problem = self._policy_problem(device, dry_run, firmware=True, kind="firmware")
             if problem:
                 raise ForbiddenError(problem)
             issues = [i for i in device_compatibility(img, device, self.registry)
@@ -968,7 +999,6 @@ class DeploymentService:
     def check_can_execute(self, deployment_id: str) -> DeploymentRecord:
         """Everything that must hold before a run starts; raises the reason if not."""
         rec = self.get(deployment_id)
-        self._bench_only(rec.project_id, "plans run")
         if rec.state != S.READY.value:
             raise ConflictError(f"Deployment must be ready to execute (state {rec.state})")
         if rec.staging_id and (rec.staging_step or 1) > 1:
@@ -990,7 +1020,8 @@ class DeploymentService:
         for t in rec.targets:  # settings may have changed since the plan was created
             device = self.s.get(Device, t.device_id)
             assert device is not None
-            problem = self._policy_problem(device, rec.dry_run, firmware=rec.kind == "firmware")
+            problem = self._policy_problem(device, rec.dry_run, firmware=rec.kind == "firmware",
+                                         kind=rec.kind)
             if problem:
                 raise ForbiddenError(problem)
             if t.config_version_id and not rec.dry_run:
@@ -1222,7 +1253,7 @@ class DeploymentService:
                 set_port_off(device, None)
                 audit.record(self.s, actor, "device.management_port_on", "device",
                              device.id, details={"deployment": rec.id})
-            if (reached != device.management_address
+            if (t.via == "bench" and reached != device.management_address
                     and t.state in (TargetState.VERIFIED, TargetState.VERIFY_FAILED)):
                 # The loaded file moved the device to another address, and it was reached
                 # there after its restart (identity checked): keep UNDM pointing at it.

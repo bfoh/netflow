@@ -27,7 +27,7 @@ from undm.api.schemas import (
     OperationOut,
 )
 from undm.configgen.diff import diff_configs
-from undm.db.models import ConfigVersion, CredentialRef, Device, Project
+from undm.db.models import ConfigVersion, CredentialRef, Device
 from undm.domain.enums import DeviceEnvironment
 from undm.domain.operations import DeviceOperation
 from undm.drivers.registry import DriverRegistry
@@ -67,17 +67,6 @@ def _check_refs(session: SessionDep, registry: RegistryDep, project_id: str,
         problem = environment_problem(driver_id, str(environment), registry)
         if problem:
             raise ServiceError(problem)
-        project = session.get(Project, project_id)
-        if (reach.via_of(project) == "network" and driver_id in registry
-                and not registry.get(driver_id).info.simulated
-                and environment != DeviceEnvironment.PRODUCTION.value):
-            if current is None:
-                values["environment"] = DeviceEnvironment.PRODUCTION.value
-            else:
-                raise ConflictError(
-                    "This system is in the network, where its real devices are production "
-                    "devices (it may be a live site). Move it back to the bench to make them "
-                    "lab devices.")
     ref_id = values.get("credential_ref_id")
     if ref_id:
         ref = session.get(CredentialRef, ref_id)

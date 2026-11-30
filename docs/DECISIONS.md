@@ -2268,3 +2268,53 @@ network of the BFW), the BFW first. Read offline; no device is contacted. Each i
 filled; **Change…** sets another. A device whose files leave a choice, whose suggestion another
 device already has, or that has an address already, is left to the person.
 
+
+### D-135 Each device at its network address and at its bench address, not one or the other (2026-11-30, v101)
+
+**Product owner (bench, the system's network addresses filled in, v100):** "I want the nodes to
+be reached via both the network and their default IPs but not one or the other." The system-wide
+**Move to the network** of D-125 is gone. Answers: changes may run at either address; UNDM's
+own logins at a network address keep the start-up setting; the network address is tried first.
+Amends D-125 (one system-wide choice, changes bench-only, production by move) and D-134 (the
+addresses are filled in whatever the system's state).
+
+**Decision.**
+- **Both addresses.** Each device keeps its bench address and its network address.
+  `services/reach.paths` lists the ways to it in the order UNDM tries them: its network address
+  (with the network driver, D-127), then its bench address (or its console cable). `reach_of`
+  uses the first whose management port answers a TCP connection (1.5 s; the driver's usual port
+  where the device has none: the BBU's portal 443), remembers it for the screens, and else
+  keeps the one that answered last, naming the address that did not answer in a failed
+  connection's message. The screens (`DeviceOut.connection`, with every way in `paths`) never
+  probe; the live status dots do, and say at which address a device answered. Simulated devices
+  are not probed: their network address first.
+- **A network address is tried only through the BFW.** UNDM tries a real device's network
+  address only when this PC's address towards it (the system's routing, nothing sent) is in a
+  network of the BFW as its file gives them (`through_bfw`). On the bench, with a default route to
+  another network (an office Wi-Fi in 10.x), the same address may be a stranger's device, which
+  must not get the device's login; the way is then shown with the reason and not tried. The BFW
+  is chosen on the In the network tab (`PUT /projects/{id}/network-gateway`, audited
+  `system.gateway_set`).
+- **Production follows the address used.** At its network address a real device may be on a live
+  site, so the rules for production devices apply to that connection (`environment_at`): UNDM's
+  own logins there need `UNDM_ALLOW_PRODUCTION_READ_ONLY`; changes need
+  `UNDM_ALLOW_PRODUCTION_DEPLOYMENTS` and Real-device changes. Its recorded environment no longer
+  changes. A rule that forbids one way makes UNDM use another that is permitted (a plan then runs
+  at the bench address); when the device answers only where the rule forbids it, the refusal
+  names the rule and why a lab device counts as production there. Ping and traceroute from this
+  PC and the SSH and console windows are not UNDM logins and always work.
+- **Changes at either address.** Plans, console setup and guided steps are no longer refused
+  once a device has a network address. Each kind of plan names what its driver needs: a file load
+  needs `CONFIGURATION_APPLY` (the modem's file therefore still goes over its console; its SSH
+  driver reads only), firmware `FIRMWARE_UPGRADE`, a restart `RESTART`, a license
+  `LICENSE_FILE`. A new unit's first login and **Make room** (it frees the bench address) run at
+  the bench address only. A plan records the way it ran (`DeploymentTarget.via`): only a bench run
+  that moved the device may update its bench address, and a restart at the network address waits
+  for it there.
+- **Check all** from this PC checks each address of each device (one row per address, network
+  then bench; a network address not tried says why); from the BFW, the network addresses.
+- **Migration `c4e8a2f61b97`** drops `projects.reached_via`. A system that had been moved had its
+  real devices marked production by the move: they are lab again (simulated devices and other
+  systems unchanged).
+- Not yet run in a real network. Unknown: a PC that reaches the site through another router than
+  the BFW (not in a BFW network) is not offered the network addresses; recorded if it occurs.

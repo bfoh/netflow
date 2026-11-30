@@ -19,25 +19,42 @@ export interface Project {
   zone?: number | null;
   /** Its system, e.g. B007 (D-114): the modem's and BBU's files depend on it. */
   system_id?: string | null;
-  /** Where UNDM reaches its devices (D-125): on the bench, or in the network through its BFW. */
-  reached_via?: ReachedVia;
-  /** The device that is its BFW (the FortiGate the laptop is connected to in the network). */
+  /** The device that is its BFW (the FortiGate the laptop is connected to in the network). Its networks
+   * tell UNDM when it may try the devices' network addresses (D-135). */
   network_gateway_id?: string | null;
   created_at: string;
   updated_at: string;
 }
 
+/** Where UNDM reaches a device: its network address (through the BFW) or its bench address (D-135). */
 export type ReachedVia = 'bench' | 'network';
 
-/** How UNDM reaches a device now (D-125): its address, port and driver there. */
+/** One way UNDM reaches a device (D-135), in the order it tries them: network, then bench. */
+export interface DevicePath {
+  via: ReachedVia;
+  address: string;
+  port: number | null;
+  driver_id: string;
+  /** Over its console cable (no address). */
+  console: boolean;
+  /** Why UNDM does not try it (e.g. this PC is not in a network of the BFW). */
+  problem: string | null;
+  capabilities: string[];
+}
+
+/** How UNDM reaches a device (D-125, D-135): the way that answered last, else the first it tries, and
+ * every way it has. Nothing is sent to show it. */
 export interface DeviceConnection {
   via: ReachedVia;
   address: string;
   port: number | null;
   driver_id: string;
   capabilities: string[];
-  /** Why UNDM cannot reach it there (no network address yet). */
+  /** Why UNDM cannot reach it this way. */
   problem: string | null;
+  /** This way answered UNDM's last check. */
+  answered?: boolean;
+  paths?: DevicePath[];
 }
 
 /** An address a device's file gives it (D-125), read offline, with where in the file. */
@@ -77,7 +94,7 @@ export interface TraceAnswer {
   raw: string; note: string; target_device: string | null;
 }
 export interface CheckAllRow {
-  device_id: string; address: string; via: ReachedVia; state: 'answers' | 'no_answer' | 'simulated' | 'no_address';
+  device_id: string; address: string; via: ReachedVia; state: 'answers' | 'no_answer' | 'simulated' | 'no_address' | 'not_tried';
   sent?: number; received?: number | null; rtt_ms?: number[]; port?: number; port_open?: boolean; note?: string;
 }
 

@@ -273,6 +273,8 @@ class DeviceDriver:
     # The driver that reaches the same model in the network after staging, where it differs
     # from this one (D-125): e.g. a console-only driver on the bench, SSH in the network.
     network_driver_id: ClassVar[str | None] = None
+    # The management port UNDM checks when the device has none of its own (D-135).
+    default_management_port: ClassVar[int] = 22
     # Set by a running deployment: True once a stop was requested. Drivers that wait long
     # (transfers, device questions) check it and end the wait early.
     should_stop: Callable[[], bool] | None = None

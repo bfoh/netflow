@@ -13,7 +13,7 @@ import { useAction, useProject, useProjectDevices } from '../../hooks/queries';
 import { paths } from '../../paths';
 import { api } from '../../services/api';
 import type { Device, HopAnswer, PingAnswer, TraceAnswer } from '../../types/api';
-import { connectionOf } from '../devices/connection';
+import { connectionOf, waysOf } from '../devices/connection';
 import { ConsoleWindowDialog } from '../devices/ConsoleWindowDialog';
 import { gatewayOf } from '../network/network';
 
@@ -34,9 +34,14 @@ export function TroubleshootPanel({ device }: { device: Device }) {
   const [target, setTarget] = useState(connectionOf(device).address);
   const [result, setResult] = useState<{ kind: 'ping'; answer: PingAnswer } | { kind: 'trace'; answer: TraceAnswer } | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const canPing = (d: Device) => connectionOf(d).capabilities.includes('supports_ping');
+  // From a device: at whichever of its addresses answers, with the driver there (D-135).
+  const has = (d: Device, c: string) => waysOf(d).some((w) => !w.problem && w.capabilities.includes(c));
+  const canPing = (d: Device) => has(d, 'supports_ping');
   const from = all.find((d) => d.id === source);
-  const canTrace = !from || connectionOf(from).capabilities.includes('supports_traceroute');
+  const canTrace = !from || has(from, 'supports_traceroute');
+  // Every address of the system: each device's network address and its bench address.
+  const chips = all.flatMap((d) => waysOf(d).filter((w) => w.address)
+    .map((w) => ({ key: `${d.id}-${w.via}`, address: w.address, label: `${d.name} · ${w.address}${d.network_address ? ` (${w.via})` : ''}` })));
   const sources = [{ value: 'pc', label: 'This PC' },
     ...(bfw && bfw.id !== device.id && canPing(bfw) ? [{ value: bfw.id, label: `${bfw.name} (the BFW)` }] : []),
     ...(canPing(device) ? [{ value: device.id, label: `${device.name} (this device)` }] : [])];
@@ -69,15 +74,16 @@ export function TroubleshootPanel({ device }: { device: Device }) {
           </Group></Beside>
         </FieldRow>
         <Group gap="xs" mt="sm" wrap="wrap" aria-label="Addresses of this system">
-          {all.filter((d) => connectionOf(d).address).map((d) => (
-            <Button key={d.id} size="compact-xs" variant={connectionOf(d).address === target.trim() ? 'light' : 'subtle'}
-              onClick={() => setTarget(connectionOf(d).address)}>{d.name} · {connectionOf(d).address}</Button>
+          {chips.map((c) => (
+            <Button key={c.key} size="compact-xs" variant={c.address === target.trim() ? 'light' : 'subtle'}
+              onClick={() => setTarget(c.address)}>{c.label}</Button>
           ))}
         </Group>
         {sources.length === 1 ? <Hint mt="sm">From the BFW or this device: when its driver has a documented ping command
           (they are listed on the Drivers page).</Hint>
-          : source !== 'pc' && from?.environment === 'production' && <Hint mt="sm">From a production device, UNDM logs in to it: that
-          needs the start-up setting UNDM_ALLOW_PRODUCTION_READ_ONLY (the In the network tab shows the line).</Hint>}
+          : source !== 'pc' && from && from.environment !== 'simulated' && (from.environment === 'production' || from.network_address)
+          && <Hint mt="sm">From a device, UNDM logs in to it. At its network address (or as a production device) that login needs the
+          start-up setting UNDM_ALLOW_PRODUCTION_READ_ONLY (the In the network tab shows the line); else UNDM uses its bench address.</Hint>}
         <DialogError error={ping.error ?? trace.error} />
       </Card>
 

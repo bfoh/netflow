@@ -53,6 +53,7 @@ class NokiaFlexiGuided(DeviceDriver):
         ),
     )
     guided_procedure: ClassVar[str | None] = "flexi_bbu"
+    default_management_port: ClassVar[int] = PORTAL_PORT
     check_timeout: ClassVar[float] = 3.0
 
     def connect(self) -> OperationResult:

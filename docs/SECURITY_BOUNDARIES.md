@@ -93,24 +93,31 @@ network").
   bench units are reset and re-used at the same addresses. In the network (D-125) this is a
   review item: a device's key should be recorded on the bench and checked afterwards.
 
-### After staging: in the network (D-125 to D-128)
-- **Product owner, 2026-11-27: the network a system is moved to can be a live site.**
-  Moving a system to the network marks its real devices **production**. UNDM then only
-  **reads** them: its own logins (Test connection, Read information, Back up now, ping or
-  traceroute from a device, Check all from the BFW) need the start-up setting
-  `UNDM_ALLOW_PRODUCTION_READ_ONLY`, which is off by default. UNDM **never changes a device
-  in the network**: plans, console setup, first access and guided steps are refused there;
-  changes are made on the bench. The SSH and console windows stay available: what a person
-  does in them is theirs.
+### After staging: in the network (D-125 to D-128, D-135)
+- **Product owner, 2026-11-27: the network after staging can be a live site.** Since v101
+  (D-135) each device is reached at its network address and at its bench address, the network
+  address first; there is no system-wide move. A **real device reached at its network address
+  counts as production for that connection**: UNDM's own logins there (Test connection, Read
+  information, Back up now, ping or traceroute from a device, Check all from the BFW) need the
+  start-up setting `UNDM_ALLOW_PRODUCTION_READ_ONLY`; changes there (plans) need
+  `UNDM_ALLOW_PRODUCTION_DEPLOYMENTS` **and** Real-device changes. Both start-up settings are
+  off by default, so by default UNDM changes devices only at their bench addresses. Where a
+  rule forbids the network address, UNDM uses the bench address if it answers; else it refuses
+  and names the rule. A new unit's first login and Make room run at the bench address only.
+- **A network address is tried only through the BFW**: UNDM tries a real device's network
+  address only when this PC's own address towards it (the operating system's route choice,
+  nothing sent) lies in a network the BFW's file gives it. Elsewhere the same address may be
+  someone else's device, which must not receive the device's login.
+- The SSH and console windows stay available: what a person does in them is theirs.
 - **Ping and traceroute are troubleshooting, not scanning**: one target per request, an IPv4
   unicast address chosen or typed by a person (no names, ranges or networks), from this PC
   or from one device, audited. **Check all** covers only the system's own addresses (two
   echoes each, plus the management port from this PC), at most 8 at a time.
 - UNDM never changes this PC's network settings: a missing route is shown as a command to
   copy, marked as a suggestion.
-- A lab unit staged on the bench and then moved to an isolated test network is still a lab
+- A lab unit staged on the bench and then reached in an isolated test network is still a lab
   unit for the product owner: name it in "Approved lab devices" below; UNDM still treats
-  it as production while its system is in the network.
+  it as production at its network address.
 
 ### Approved lab devices
 | Date | Device | Firmware | Status | Allowed operations |
