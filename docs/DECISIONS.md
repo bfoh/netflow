@@ -2338,3 +2338,20 @@ address) it opened the window without checking the address.
 - Why the modem's session ended is **not known yet** (port closed, or Windows' OpenSSH
   refusing the algorithms it offers, or another reason): nothing model-specific is changed
   until its message is seen (Q-70).
+
+### D-137 The modem's SSH window allows the ssh-rsa host key its unit offers (2026-11-30, v103)
+
+**Bench (v102, the modem at its network address, through the BFW):** the window kept ssh's
+message: "Unable to negotiate with … port 22: no matching host key type found. Their offer:
+ssh-rsa,ssh-dss" (exit code 255). The unit offers only those two host key types; Windows'
+OpenSSH client (8.8 and later) switches `ssh-rsa` (SHA-1 signatures) off by default. The key
+exchange had been agreed: OpenSSH chooses it before the host key type.
+
+**Decision.** A driver may name extra options for the SSH window
+(`DeviceDriver.ssh_window_options`), each from what a real unit offered on the bench. The
+7705 SAR-Hmc's SSH driver names `-o HostKeyAlgorithms=+ssh-rsa` (OpenSSH's documented way to
+allow it again). `ssh-dss` is not allowed; no other model's window changes. The window does
+not check host keys anyway (D-098), so allowing the SHA-1 signature of the host key takes
+nothing away that was checked. UNDM's own SSH client (paramiko 3.5, used by Test connection
+and Read information) accepts `ssh-rsa` already. If the window then stops at the cipher or MAC,
+its message names what the unit offers and that is added the same way. Answers Q-70.

@@ -456,8 +456,12 @@ def ssh_command(device: Device, registry: DriverRegistry) -> list[str]:
     reach.remember(device.id, where.via)
     # Bench units are reset and re-used at the same addresses, so their host keys change
     # often: like UNDM's own sessions, this window does not keep or check them (D-098).
+    # A model may need an option the client switches off by default, as its unit showed on
+    # the bench (D-137).
+    extra = (list(registry.get(where.driver_id).ssh_window_options)
+             if where.driver_id in registry else [])
     return ["ssh", "-o", "StrictHostKeyChecking=no", "-o",
-            f"UserKnownHostsFile={os.devnull}", "-p", str(port), f"{user}@{address}"]
+            f"UserKnownHostsFile={os.devnull}", *extra, "-p", str(port), f"{user}@{address}"]
 
 
 def held(what: str, argv: list[str]) -> list[str]:

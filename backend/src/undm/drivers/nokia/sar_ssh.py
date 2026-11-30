@@ -88,6 +88,11 @@ class NokiaSarSsh(NokiaSarConsole):
         ),
     )
     network_driver_id: ClassVar[str | None] = None
+    # Bench 2026-11-30 (D-137, Q-70): Windows' ssh stopped with "no matching host key type
+    # found. Their offer: ssh-rsa,ssh-dss". OpenSSH 8.8 and later switch ssh-rsa off by
+    # default; the window allows it for this model only (not ssh-dss). UNDM's own client
+    # (paramiko 3.5) accepts ssh-rsa as it is.
+    ssh_window_options: ClassVar[tuple[str, ...]] = ("-o", "HostKeyAlgorithms=+ssh-rsa")
     connection_factory: ClassVar[Callable[..., Any]] = staticmethod(_default_factory)
     connect_timeout: ClassVar[int] = 15
 

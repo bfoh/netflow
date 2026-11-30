@@ -405,3 +405,25 @@ def test_every_endpoint_that_reaches_a_simulated_device_uses_its_network_address
             r = c.post(f"/api/devices/{device}/operations/{op}")
             assert r.status_code == 200, (op, r.text)
     assert reached and set(reached) <= {NET_FW, NET_SW}, reached
+
+
+def test_the_modems_ssh_window_allows_the_host_key_its_unit_offers(env, monkeypatch):
+    """D-137, bench 2026-11-30: the 7705 SAR-Hmc offered only ssh-rsa and ssh-dss host keys,
+    which Windows' ssh turns off by default; its window allows ssh-rsa, and only its window."""
+    c, factory = env
+    pid, fw, sw, _ = make_system(c, real=True)
+    give_network_addresses(c, fw, sw)
+    modem = c.post(f"/api/projects/{pid}/devices", json={
+        "name": "abc-modem", "manufacturer": "Nokia", "category": "router",
+        "model": "7705 SAR-Hmc", "environment": "lab", "driver_id": "console.nokia.sar",
+        "console_port": "COM3"}).json()["id"]
+    c.put(f"/api/devices/{modem}/network-address", json={"address": "198.51.100.31"})
+    pc_at(monkeypatch, PC_AT_THE_BFW)
+    answering(monkeypatch, "198.51.100.31", NET_SW, BENCH_SW)
+    with factory() as s:
+        argv = devsvc.ssh_command(s.get(Device, modem), default_registry())
+        assert argv[-1] == "admin@198.51.100.31"
+        assert argv[argv.index("HostKeyAlgorithms=+ssh-rsa") - 1] == "-o"
+        assert not any("ssh-dss" in a for a in argv)
+        switch = devsvc.ssh_command(s.get(Device, sw), default_registry())
+        assert not any(a.startswith("HostKeyAlgorithms") for a in switch)

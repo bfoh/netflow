@@ -44,6 +44,12 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v103: the modem's SSH window (D-137)
+1. Run the updater; restart the backend (no database change).
+2. The modem → **SSH**: the window should ask for the password (the modem offers only the
+   older `ssh-rsa` host key, which its window now allows). Log in, then `logout`.
+3. If it stops at another "no matching …" line, send a screenshot of the window.
+
 ## What is new in v102: the SSH window says why (D-136)
 1. Run the updater; restart the backend (no database change).
 2. The modem's device menu → **Open SSH window** (or **SSH** on the In the network tab):

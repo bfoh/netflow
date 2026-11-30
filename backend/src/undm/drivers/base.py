@@ -275,6 +275,9 @@ class DeviceDriver:
     network_driver_id: ClassVar[str | None] = None
     # The management port UNDM checks when the device has none of its own (D-135).
     default_management_port: ClassVar[int] = 22
+    # Extra options for the SSH window (Windows' OpenSSH client) a model needs, each one from
+    # what a real unit offered on the bench (D-137). Empty: the client's own defaults.
+    ssh_window_options: ClassVar[tuple[str, ...]] = ()
     # Set by a running deployment: True once a stop was requested. Drivers that wait long
     # (transfers, device questions) check it and end the wait early.
     should_stop: Callable[[], bool] | None = None
