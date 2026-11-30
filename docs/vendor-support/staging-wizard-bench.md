@@ -44,6 +44,15 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v102: the SSH window says why (D-136)
+1. Run the updater; restart the backend (no database change).
+2. The modem's device menu → **Open SSH window** (or **SSH** on the In the network tab):
+   - if UNDM says *Nothing answers on port 22 at …*: the modem's SSH is not reachable there
+     (route through the BFW, or SSH off on that interface). Send the message.
+   - else the window opens; if the session ends, the window stays with ssh's last lines and
+     "… ended (exit code N)". Send a screenshot of it.
+3. Also send the modem's **Test connection** result (UNDM's own SSH client).
+
 ## What is new in v101: both addresses, no move (D-135)
 UNDM reaches every device at its network address (through the BFW) **and** at its bench
 address: it tries the network address first and uses the one that answers. There is no **Move

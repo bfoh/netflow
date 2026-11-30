@@ -444,14 +444,31 @@ def ssh_command(device: Device, registry: DriverRegistry) -> list[str]:
     if not _USER.match(user):
         raise ConflictError("The login's user name cannot be passed to the SSH program")
     port = where.port or 22
+    # A window whose SSH program cannot connect closes at once (D-136): check the port first
+    # (a TCP connection only; nothing is sent).
+    if not reach.answers(address, port):
+        where_word = "its network address" if where.via == "network" else "its bench address"
+        raise ConflictError(
+            f"Nothing answers on port {port} at {address} ({device.name}'s SSH, at {where_word}), "
+            "so an SSH window would close at once. Check that this PC reaches it "
+            + ("through the BFW" if where.via == "network" else "on the bench")
+            + " and that SSH is on there; its console window works without it.")
+    reach.remember(device.id, where.via)
     # Bench units are reset and re-used at the same addresses, so their host keys change
     # often: like UNDM's own sessions, this window does not keep or check them (D-098).
     return ["ssh", "-o", "StrictHostKeyChecking=no", "-o",
             f"UserKnownHostsFile={os.devnull}", "-p", str(port), f"{user}@{address}"]
 
 
+def held(what: str, argv: list[str]) -> list[str]:
+    """``argv`` run through ``undm.window``: its window stays open with the program's last
+    message when it ends (D-136)."""
+    return [sys.executable, "-m", "undm.window", what, *argv]
+
+
 def launch_window(argv: list[str]) -> None:
-    """Start a console program in a new window on this PC (Windows only)."""
+    """Start the SSH program in a new window on this PC (Windows only); the window stays
+    open when the session ends, with its last message (D-136)."""
     if os.name != "nt":
         raise ConflictError("Opening an SSH window is available when UNDM runs on Windows "
                             "(the bench PC)")
@@ -460,7 +477,7 @@ def launch_window(argv: list[str]) -> None:
     if not os.path.exists(exe):
         raise ConflictError("Windows' SSH program (OpenSSH client) is not installed on "
                             "this PC")
-    subprocess.Popen([exe, *argv[1:]],  # noqa: S603 - fixed program, checked arguments
+    subprocess.Popen(held("The SSH session", [exe, *argv[1:]]),  # noqa: S603 - checked
                      creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
 
 
@@ -468,9 +485,10 @@ def open_ssh(session: Session, device: Device, registry: DriverRegistry,
              actor: str) -> dict[str, str]:
     argv = ssh_command(device, registry)
     launch_window(argv)
+    address = argv[-1].split("@", 1)[1]
     audit.record(session, actor, "device.session_opened", "device", device.id,
-                 details={"program": "ssh", "address": argv[-1].split("@", 1)[1]})
-    return {"command": " ".join(argv)}
+                 details={"program": "ssh", "address": address})
+    return {"command": " ".join(argv), "address": address}
 
 
 # -- a console window on this PC (D-118) ---------------------------------------------------
@@ -571,7 +589,9 @@ def open_console(session: Session, device: Device, registry: DriverRegistry,
                  speed: int | None = None) -> dict[str, str | int]:
     program, argv, used_port, used_speed = console_command(device, registry, port=port,
                                                            speed=speed)
-    launch_console(argv)
+    # pySerial's terminal runs in a console window: kept open when it ends (D-136). PuTTY
+    # has its own window.
+    launch_console(held("The console session", argv) if program == "miniterm" else argv)
     # What the person chose is kept; a port found from its last console setup too.
     save_console_settings(session, device, used_port if port or not device.console_port
                           else None, speed, actor, "console window")

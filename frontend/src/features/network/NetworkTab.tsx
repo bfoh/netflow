@@ -10,7 +10,7 @@ import { Hint } from '../../components/Hint';
 import { Notice } from '../../components/Notice';
 import { useAction, usePolicy } from '../../hooks/queries';
 import { paths } from '../../paths';
-import { api } from '../../services/api';
+import { api, sshOpened } from '../../services/api';
 import type { CheckAllRow, Device, FileAddresses, FilledAddress, Project } from '../../types/api';
 import { connectionOf, waysOf } from '../devices/connection';
 import { ConsoleWindowDialog } from '../devices/ConsoleWindowDialog';
@@ -209,7 +209,7 @@ function CheckedTag({ row }: { row: CheckAllRow }) {
 }
 
 function SshButton({ device }: { device: Device }) {
-  const ssh = useAction(() => api.openSsh(device.id), () => `SSH window opened for ${device.name}: type the password there`);
+  const ssh = useAction(() => api.openSsh(device.id), (r) => sshOpened(device.name, r.address));
   return <Button size="compact-xs" variant="default" leftSection={<IconTerminal size={12} />} loading={ssh.isPending}
     onClick={() => ssh.mutate(undefined)} aria-label={`SSH window for ${device.name}`}>SSH</Button>;
 }

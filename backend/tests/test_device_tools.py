@@ -68,13 +68,41 @@ def test_ssh_window_command_never_holds_the_password(client, monkeypatch):
     pid, did = system(client, driver="ssh.aruba.aos_switch", environment="lab")
     started: list[list[str]] = []
     monkeypatch.setattr(devsvc, "launch_window", started.append)
+    monkeypatch.setattr(reach, "answers", lambda address, port: True)
     from undm.api.routers import devices as router
 
     monkeypatch.setattr(router, "_from_this_pc", lambda request: True)
     out = client.post(f"/api/devices/{did}/open-ssh").json()
     assert started and started[0][-1] == "manager@192.0.2.10" and "-p" in started[0]
+    assert out["address"] == "192.0.2.10"
     assert "Example-Only" not in repr(started) + repr(out)
     assert any(a["action"] == "device.session_opened" for a in client.get("/api/audit").json())
+
+
+def test_ssh_window_is_not_opened_when_nothing_answers_on_its_port(client, monkeypatch):
+    """D-136: a window whose SSH program cannot connect would close at once."""
+    pid, did = system(client, driver="ssh.aruba.aos_switch", environment="lab")
+    started: list[list[str]] = []
+    asked: list[tuple[str, int]] = []
+    monkeypatch.setattr(devsvc, "launch_window", started.append)
+    monkeypatch.setattr(reach, "answers", lambda address, port: asked.append((address, port))
+                        or False)
+    from undm.api.routers import devices as router
+
+    monkeypatch.setattr(router, "_from_this_pc", lambda request: True)
+    r = client.post(f"/api/devices/{did}/open-ssh")
+    assert r.status_code == 409 and "Nothing answers on port 22 at 192.0.2.10" in \
+        r.json()["error"]
+    assert asked == [("192.0.2.10", 22)] and started == []
+
+
+def test_the_windows_stay_open_with_the_last_message(monkeypatch):
+    """D-136: the SSH program and pySerial's terminal run through undm.window."""
+    import sys
+
+    argv = devsvc.held("The SSH session", ["ssh.exe", "-p", "22", "manager@192.0.2.10"])
+    assert argv[:4] == [sys.executable, "-m", "undm.window", "The SSH session"]
+    assert argv[4:] == ["ssh.exe", "-p", "22", "manager@192.0.2.10"]
 
 
 def test_ssh_window_only_from_this_pc_and_never_for_a_simulated_device(client, monkeypatch):

@@ -203,7 +203,7 @@ export const api = {
   createDevice: (pid: string, body: DeviceInput) =>
     request<Device>('POST', `/projects/${pid}/devices`, body),
   updateDevice: (id: string, body: DeviceInput) => request<Device>('PATCH', `/devices/${id}`, body),
-  openSsh: (id: string) => request<{ command: string }>('POST', `/devices/${id}/open-ssh`),
+  openSsh: (id: string) => request<{ command: string; address?: string }>('POST', `/devices/${id}/open-ssh`),
   deviceServices: (id: string) => request<DeviceServices>('GET', `/devices/${id}/services`),
   discoverServices: (id: string) => request<ServicesReading>('POST', `/devices/${id}/services/discover`),
   netconfHello: (id: string, credentialRefId: string) =>
@@ -326,3 +326,8 @@ export const api = {
     return request<AuditEvent[]>('GET', `/audit${qs ? `?${qs}` : ''}`);
   },
 };
+
+/** The message after an SSH window opened (D-136): its window stays open with ssh's last message when the session ends. */
+export function sshOpened(name: string, address?: string): string {
+  return `SSH window opened for ${name}${address ? ` at ${address}` : ''}: type the password there. If the session ends, the window keeps its last message.`;
+}

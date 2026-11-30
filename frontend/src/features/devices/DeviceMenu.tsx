@@ -9,7 +9,7 @@ import { Link, useNavigate } from 'react-router';
 import { DialogError } from '../../components/ConfirmDialog';
 import { Notice } from '../../components/Notice';
 import { useAction } from '../../hooks/queries';
-import { api } from '../../services/api';
+import { api, sshOpened } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import { factLabel, MAIN_FACTS } from '../../services/labels';
 import { showError, showSuccess } from '../../services/notify';
@@ -50,7 +50,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
     if (r.status !== 'success') throw new Error(r.message);
     return api.device(device.id);
   }, undefined);
-  const ssh = useAction(() => api.openSsh(device.id), () => `SSH window opened for ${device.name}: type the password there`);
+  const ssh = useAction(() => api.openSsh(device.id), (r) => sshOpened(device.name, r.address));
   // Its own driver reaches it over its console only (the modem): console setup, a terminal on its console
   // port (D-118); in the network it may also answer over SSH at its network address.
   const consoleOnly = can(device, 'supports_serial_console') && !can(device, 'supports_ssh');

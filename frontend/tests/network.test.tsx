@@ -96,6 +96,18 @@ describe('after staging: each device at its network address and its bench addres
     expect(JSON.parse(String(put?.init?.body))).toEqual({ address: '198.51.100.11', file: 'abc-sw-a.pcc', line: 16 });
   });
 
+  it('the SSH window says where it opened and that it keeps its last message (D-136)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const fwBoth = { ...fw, connection: { via: 'network' as const, address: '198.51.100.1', port: null, driver_id: fw.driver_id,
+      capabilities: fw.capabilities, problem: null, paths: paths(fw, '198.51.100.1') } };
+    mockApi({ '/projects/p1': project(), '/projects/p1/devices': [fwBoth], '/policy': policy,
+      '/devices/fw/open-ssh': { command: 'ssh -p 22 admin@198.51.100.1', address: '198.51.100.1' } });
+    renderAt('/systems/p1?tab=network');
+    await userEvent.click(await screen.findByRole('button', { name: 'SSH window for abc-fw' }));
+    expect(await screen.findByText(/SSH window opened for abc-fw at 198.51.100.1: type the password there. If the session ends, the window keeps its last message./))
+      .toBeInTheDocument();
+  });
+
   it('with network addresses, the production rules there and their start-up settings are said', async () => {
     mockApi({ '/projects/p1': project({ network_gateway_id: 'fw' }), '/projects/p1/devices': [fw], '/policy': policy });
     renderAt('/systems/p1?tab=network');

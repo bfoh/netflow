@@ -2318,3 +2318,23 @@ addresses are filled in whatever the system's state).
   systems unchanged).
 - Not yet run in a real network. Unknown: a PC that reaches the site through another router than
   the BFW (not in a BFW network) is not offered the network addresses; recorded if it occurs.
+
+### D-136 An SSH window that cannot connect says why instead of closing (2026-11-30, v102)
+
+**Bench (v101, in the network):** the modem's **SSH** button reported "SSH window opened",
+but the window flashed and closed. UNDM started Windows' `ssh.exe` directly in a new console,
+which closes with its last message when ssh ends; and for the modem (one SSH way, its network
+address) it opened the window without checking the address.
+
+**Decision.**
+- The SSH window, and pySerial's terminal when the console window uses it, run through
+  `undm.window` (`python -m undm.window <what> <program…>`, a list, no shell): when the
+  program ends the window stays, says "… ended (exit code N)" (255: the connection itself
+  failed) and closes on Enter. PuTTY keeps its own window.
+- Before opening, UNDM checks that the address's SSH port accepts a TCP connection (nothing
+  sent); if not, it says so, with the address and whether it is the network or the bench
+  address, and opens nothing.
+- The toast names the address and that the window keeps its last message.
+- Why the modem's session ended is **not known yet** (port closed, or Windows' OpenSSH
+  refusing the algorithms it offers, or another reason): nothing model-specific is changed
+  until its message is seen (Q-70).

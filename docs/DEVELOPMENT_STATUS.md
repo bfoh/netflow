@@ -1,6 +1,7 @@
 # Development Status
 
-_Last updated: 2026-11-30 — v101, each device is reached at its network address (through the BFW)
+_Last updated: 2026-11-30 — v102, an SSH window that cannot connect keeps its last message,
+and UNDM checks the SSH port before opening it (D-136). v101, each device is reached at its network address (through the BFW)
 and at its bench address, the network address first; no move between the bench and the network;
 production rules follow the address used; changes at either address (D-135). v100, network
 addresses its files leave no doubt about are filled in by UNDM (D-134); v99, a port switched off by "Make room" stays off once saved (D-133). Before:
@@ -157,6 +158,9 @@ secondary flash done once on a new unit (2026-11-19/23); file load: **succeeded 
 FortiGate 101F staging.
 
 ## Next milestone
+**v102 on the bench**: the modem's **SSH** button; send what UNDM says, or the message the
+window keeps (D-136). Then the modem's SSH is fixed from that exact text.
+
 **v101 in the network** (isolated test network, cabled as on site): this PC on a BFW port; the
 checklist's "What is new in v101" (`vendor-support/staging-wizard-bench.md`): Check all from this
 PC shows both addresses of each device; the device menu's Test connection answers at the network
