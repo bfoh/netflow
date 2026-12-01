@@ -41,6 +41,21 @@ describe('stage a system: steps per device', () => {
     expect(roles.aruba_b?.id).toBe('1');
   });
 
+  it("the team's name in the hostname decides over order and address (D-140)", () => {
+    // Bench 2026-12-01: a BH-DMZ switch added second, at the first switch's address, was put in
+    // the LTE switch's role and would have got the LTE switch's file.
+    const d = (id: string, name: string, address: string) => ({ id, name, model: '2930F', management_address: address, role: '' } as Device);
+    const roles = assignRoles([d('1', 'abc-bench-1', '192.168.1.1'), d('2', 'abc-BhDmz-1', '192.168.1.1')]);
+    expect(roles.aruba_a?.id).toBe('2');
+    expect(roles.aruba_b?.id).toBe('1');
+    const lte = assignRoles([d('1', 'abc-Lte-1', '192.168.1.1'), d('2', 'abc-other', '192.168.1.2')]);
+    expect(lte.aruba_b?.id).toBe('1');
+    expect(lte.aruba_a?.id).toBe('2');
+    // A role the wizard gave still wins over the name.
+    const given = assignRoles([{ ...d('1', 'abc-BhDmz-1', ''), role: 'Aruba 2930F (OOBM port 3)' }, d('2', 'abc-x', '')]);
+    expect(given.aruba_b?.id).toBe('1');
+  });
+
   it('without names, the bench address decides which 2930F plays which role', () => {
     const d = (id: string, address: string) => ({ id, name: `sw${id}`, model: '2930F', management_address: address } as Device);
     const roles = assignRoles([d('1', '192.168.1.2'), d('2', '192.168.1.1')]);

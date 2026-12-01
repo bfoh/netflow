@@ -44,6 +44,15 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v106: step 1 makes the files (D-140)
+1. Run the updater; refresh the browser (no database change, no restart needed).
+2. Stage a system → your system → step 1: the cards say **BH-DMZ switch**, **LTE switch**, **Tetra
+   switch**, **BFW**. Check that the BH-DMZ switch is in the OOBM port 2 card; if not, choose it
+   in **Which device** (the other 2930F moves to the other card).
+3. Each card has **Its file**: **Generate from the team's template** (zone and B number at the top
+   of the step) or **Import a file…**. Generate the modem's and the BBU's files there; step 2
+   shows them chosen.
+
 ## What is new in v105: no dead ends (D-139)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. **New plan** → your system → tick the modem: its row offers **Generate from the team's

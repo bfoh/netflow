@@ -15,6 +15,8 @@ import { ZoneField } from '../features/stage/GeneratePanel';
 import { ReportStep } from '../features/stage/ReportStep';
 import { RoleCard } from '../features/stage/RoleCard';
 import { assignRoles, deviceInputFor, roleDefaults, ROLES, type Role, type RoleKey } from '../features/stage/roles';
+import { TEMPLATE_ROLES } from '../features/stage/zone';
+import type { ConfigVersion, GeneratedFile } from '../types/api';
 import { RunStep } from '../features/stage/RunStep';
 import { lastSystem, placeOf, rememberPlace, type WizardMode } from '../features/stage/wizardMemory';
 import {
@@ -170,6 +172,21 @@ function StageSystem({ projectId }: { projectId: string }) {
     setChoices(next);
     saveChoices(projectId, next);
   };
+  // A file made or imported on a step 1 card is chosen for step 2 (D-140), as step 2's own
+  // Generate does.
+  const chooseFiles = (key: RoleKey, m: GeneratedFile[] | ConfigVersion) => {
+    const current = choices[key] ?? EMPTY_CHOICE;
+    if (Array.isArray(m)) {
+      const next = { ...current };
+      for (const g of m) {
+        const slot = TEMPLATE_ROLES.find((t) => t.role === g.role)?.slot;
+        if (slot) next[slot] = g.version_id;
+      }
+      setChoice(key, next);
+    } else if (ROLES.find((r) => r.key === key)?.steps.includes('file')) {
+      setChoice(key, { ...current, fileId: m.id });
+    }
+  };
   const filesReady = roles.length > 0 && roles.every(({ role, device }) => planSteps(role, choices[role.key as RoleKey] ?? EMPTY_CHOICE, device).missing.length === 0);
 
   if (!project.data) return <QueryState isLoading={project.isLoading} error={project.error} />;
@@ -207,13 +224,16 @@ function StageSystem({ projectId }: { projectId: string }) {
               missing={ROLES.filter((role) => !assigned[role.key])} />
           </Group>
           <ZoneField key={project.data.id} project={project.data} />
+          <Text size="sm" c="dimmed">Each card below makes its device&apos;s file from the team&apos;s template (Generate), or imports one.
+            Step 2 can also make them all at once and compare them with the team&apos;s files.</Text>
           {(devices.data ?? []).length > roles.length && (
             <Hint>This system also has devices that play no staging role; they are left out here.</Hint>
           )}
           <SimpleGrid cols={{ base: 1, md: 2 }}>
             {ROLES.map((role) => (
               <RoleCard key={role.key} role={role} device={assigned[role.key]} projectId={projectId}
-                systemName={project.data!.name} simulated={simulated === 'simulated'} />
+                systemName={project.data!.name} simulated={simulated === 'simulated'} devices={devices.data ?? []}
+                onFiles={(m) => chooseFiles(role.key, m)} />
             ))}
           </SimpleGrid>
           <DefaultLoginsBar roles={roles} />

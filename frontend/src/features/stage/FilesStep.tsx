@@ -16,7 +16,7 @@ import { keptPreviousLogin, type Choice, type Choices, EMPTY_CHOICE, planSteps }
 import { GeneratePanel } from './GeneratePanel';
 import { FileSource } from '../files/FileSource';
 import { TEMPLATE_ROLES } from './zone';
-import { roleDefaults, type Role } from './roles';
+import { roleDefaults, type Role, roleName } from './roles';
 import { EmptyState } from '../../components/EmptyState';
 
 /** Choose one of the device's imported files, or import one; shows what UNDM found in it. */
@@ -144,7 +144,7 @@ function DeviceFiles({ role, device, choice, onChange }: { role: Role; device: D
   return (
     <Card withBorder>
       <Group justify="space-between" mb={4} wrap="nowrap" align="flex-start">
-        <Title order={3}>{role.title} · {device.name}</Title>
+        <Title order={3}>{roleName(role)} · {device.name}</Title>
         {missing.length === 0
           ? <Tag tone="success" icon={<IconCheck size={12} />} style={{ flexShrink: 0 }}>Ready</Tag>
           : <Tag tone="warning" icon={<IconAlertTriangle size={12} />} style={{ flexShrink: 0 }}>To choose</Tag>}

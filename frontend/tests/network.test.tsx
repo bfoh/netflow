@@ -124,8 +124,13 @@ describe('after staging: each device at its network address and its bench addres
     mockApi({ '/projects/p1': project(), '/projects/p1/devices': [both] });
     renderAt('/systems/p1');
     const table = await screen.findByRole('table');
-    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for abc-sw-a' }));
-    const menu = await screen.findByRole('menu');
+    const actions = () => within(table).findByRole('button', { name: 'Actions for abc-sw-a' });
+    await userEvent.click(await actions());
+    let menu = await screen.findByRole('menu', {}, { timeout: 1500 }).catch(() => null);
+    // Under the parallel suite the page can still re-render as its data arrives, and a click
+    // during that is lost: click once more only when no menu exists at all (never on one opening).
+    if (!menu && !document.querySelector('[role=menu]')) await userEvent.click(await actions());
+    menu ??= await screen.findByRole('menu');
     expect(within(menu).getByText('Network 198.51.100.11 · bench 192.168.1.1')).toBeInTheDocument();
     expect(within(menu).getByText('Open web page').closest('a')).toHaveAttribute('href', 'https://198.51.100.11');
     expect(within(menu).getByText('Copy network address')).toBeInTheDocument();

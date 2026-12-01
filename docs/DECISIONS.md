@@ -2417,3 +2417,21 @@ step.
 
 Phases 2 (one way and one word: Approve and run everywhere, reasons on every disabled button,
 one glossary) and 3 (next steps, no developer talk) follow.
+
+### D-140 Stage a system, step 1: the right device in each role, and its file made on its card (2026-12-01, v106)
+
+**Bench (after v105):** step 1 showed no file generation ("still not locating the file
+generation"), and the BH-DMZ switch sat in the **OOBM port 3** card: devices added outside the
+wizard carry a free-text role, so the two 2930F were matched by address and then by order, and
+generating would have given the BH-DMZ switch the LTE switch's file.
+
+**Decision.**
+- Roles carry the team's name (BFW, Tetra switch, BH-DMZ switch, LTE switch), shown with the
+  model on every card ("BH-DMZ switch · Aruba 2930F (OOBM port 2)").
+- `assignRoles` matches the two 2930F by the team's name in the hostname (BH-DMZ → OOBM port 2,
+  LTE → OOBM port 3) after the role the wizard gave and before the address and order fallbacks.
+- Where a model has two devices, the card has **Which device**: the device chosen gets the role
+  (its `role` is the role's title), the one it replaces gets the other role.
+- Each card shows **Its file** (the template it uses, the latest file and where it came from) with
+  **Generate from the team's template** and **Import a file…**; what is made or imported there is
+  chosen for step 2. Step 2 still makes them all at once.

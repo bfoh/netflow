@@ -67,7 +67,7 @@ export function ZoneField({ project }: { project: Project }) {
       </FieldRow>
       {system && (
         <Text size="xs" c="dimmed" mt={4}>
-          {system} · MRBTS-{Number(system.slice(1))} · {pcis.data ? `cell PCIs ${pcis.data.pcis.filter((p) => p !== null).join(', ')} (PCI table)`
+          {system} · MRBTS-{Number(system.slice(1))} · {pcis.data?.pcis ? `cell PCIs ${pcis.data.pcis.filter((p) => p !== null).join(', ')} (PCI table)`
             : pcis.isError ? 'not in the PCI table (Settings → Templates)' : '…'}
         </Text>
       )}

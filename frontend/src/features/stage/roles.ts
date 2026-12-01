@@ -45,28 +45,38 @@ export interface Role {
   /** How UNDM checks it answers (the portal's HTTPS port), when not SSH. */
   protocol?: 'https_api';
   port?: number;
+  /** The team's name for it (D-140): shown with the title, so the two 2930F are told apart. */
+  teamName?: string;
+  /** Its team name in a hostname (D-140): how a device added outside the wizard is matched to
+   * this role rather than by order. */
+  nameHint?: RegExp;
 }
 
+/** The role's name as a person reads it: the team's name, then the model (D-140). */
+export const roleName = (role: Role) => (role.teamName ? `${role.teamName} · ${role.title}` : role.title);
+
 export const ROLES: Role[] = [
-  { key: 'firewall', title: 'FortiGate 101F', model: 'FortiGate-101F', modelId: 'fortinet-fg-101f',
+  { key: 'firewall', title: 'FortiGate 101F', teamName: 'BFW', model: 'FortiGate-101F', modelId: 'fortinet-fg-101f',
     realDriver: 'ssh.fortinet.fortios', simulatedDriver: 'mock.fortinet.fortios', nameSuffix: 'fw',
     address: '192.168.1.99', steps: ['first_login', 'firmware', 'base', 'site'],
     hint: 'Mgmt port, factory address. A new unit gets its approved password at the first login.',
     cable: 'MGMT port → small switch', addressAfter: '192.168.1.99',
     loginAfter: 'its base file sets its own admin password: choose the login with that password' },
-  { key: 'blackbox', title: 'Black Box LIG1014A', model: 'LIG1014A', modelId: 'blackbox-lig1014a',
+  { key: 'blackbox', title: 'Black Box LIG1014A', teamName: 'Tetra switch', model: 'LIG1014A', modelId: 'blackbox-lig1014a',
     realDriver: 'ssh.blackbox.lig1014a', simulatedDriver: 'mock.blackbox.switch', nameSuffix: 'bb',
     address: '192.0.2.1', steps: ['firmware', 'file'],
     hint: 'Factory address, user admin with no password. Firmware first, then the team file.',
     cable: 'Port 1/3 → small switch (its file keeps management on that port only)', addressAfter: '192.0.2.1',
     loginAfter: 'its team file sets the approved password: choose the approved login' },
-  { key: 'aruba_a', title: 'Aruba 2930F (OOBM port 2)', model: '2930F', modelId: 'aruba-2930f',
+  { key: 'aruba_a', title: 'Aruba 2930F (OOBM port 2)', teamName: 'BH-DMZ switch', nameHint: /bh.?dmz/i,
+    model: '2930F', modelId: 'aruba-2930f',
     realDriver: 'ssh.aruba.aos_switch', simulatedDriver: 'mock.aruba.aos_switch', nameSuffix: 'sw-a',
     address: '192.168.1.1', steps: ['console', 'firmware', 'file'],
     hint: 'Console cable first: the console setup gives it this address on port 2.',
     cable: 'USB console cable first; after its console setup, port 2 → small switch', addressAfter: '192.168.1.1',
     consolePort: '2' },
-  { key: 'aruba_b', title: 'Aruba 2930F (OOBM port 3)', model: '2930F', modelId: 'aruba-2930f',
+  { key: 'aruba_b', title: 'Aruba 2930F (OOBM port 3)', teamName: 'LTE switch', nameHint: /lte/i,
+    model: '2930F', modelId: 'aruba-2930f',
     realDriver: 'ssh.aruba.aos_switch', simulatedDriver: 'mock.aruba.aos_switch', nameSuffix: 'sw-b',
     address: '192.168.1.2', steps: ['console', 'firmware', 'file'],
     hint: 'A spare address so both switches fit on the bench; its file sets the final one.',
@@ -125,6 +135,13 @@ export function assignRoles(devices: Device[]): Partial<Record<RoleKey, Device>>
   for (const role of ROLES) {
     const byRole = devices.find((d) => d.model === role.model && d.role === role.title && !taken.has(d.id));
     if (byRole) { out[role.key] = byRole; taken.add(byRole.id); }
+  }
+  // The team's name in the hostname next (D-140): a BH-DMZ switch is never taken for the LTE
+  // switch because it was added first.
+  for (const role of ROLES) {
+    if (out[role.key] || !role.nameHint) continue;
+    const named = devices.find((d) => d.model === role.model && role.nameHint!.test(d.name) && !taken.has(d.id));
+    if (named) { out[role.key] = named; taken.add(named.id); }
   }
   // Named matches next, so 'sw-b' is not taken by role A.
   for (const role of ROLES) {

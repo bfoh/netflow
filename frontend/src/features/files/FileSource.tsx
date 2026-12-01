@@ -38,10 +38,12 @@ export function ImportFileButton({ device, onImported, size = 'sm' }: {
  * BBU), with what is missing for that said and fixable here; for every device, "Import a file…".
  * `compact` (a table row) links to Stage a system for the zone instead of showing its fields.
  */
-export function FileSource({ device, onMade, compact = false, generateOnly = false }: {
+export function FileSource({ device, onMade, compact = false, generateOnly = false, zoneHere = false }: {
   device: Device; onMade?: (made: GeneratedFile[] | ConfigVersion) => void; compact?: boolean;
   /** Where the page has its own "Import a file…" (Stage a system, step 2). */
   generateOnly?: boolean;
+  /** The zone and B number fields are on this page already (Stage a system, step 1). */
+  zoneHere?: boolean;
 }) {
   const project = useProject(device.project_id);
   const devices = useProjectDevices(device.project_id);
@@ -77,9 +79,11 @@ export function FileSource({ device, onMade, compact = false, generateOnly = fal
           {!generateOnly && <ImportFileButton device={device} size={compact ? 'xs' : 'sm'} onImported={onMade} />}
         </Group>
       )}
-      {zoneMissing && (compact
-        ? <Anchor component={Link} to={paths.stage(device.project_id, 0)} size="xs">Set it in Stage a system, step 1</Anchor>
-        : <ZoneField project={p!} />)}
+      {zoneMissing && (zoneHere
+        ? <Text size="xs" c="dimmed">Set it at the top of this step (Zone, System).</Text>
+        : compact
+          ? <Anchor component={Link} to={paths.stage(device.project_id, 0)} size="xs">Set it in Stage a system, step 1</Anchor>
+          : <ZoneField project={p!} />)}
       {templatesMissing && <Anchor component={Link} to={paths.settings('templates')} size="xs">Import the team&apos;s template in Settings → Templates</Anchor>}
       {mine.length === 0 && !generateOnly && <ImportFileButton device={device} size={compact ? 'xs' : 'sm'} onImported={onMade} />}
       <DialogError error={generate.error} />

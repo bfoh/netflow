@@ -10,5 +10,7 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
     css: false,
+    // Page renders under the full parallel suite can pass 5 s on a busy machine (D-140).
+    testTimeout: 15000,
   },
 });

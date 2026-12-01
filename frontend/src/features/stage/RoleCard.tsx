@@ -1,15 +1,19 @@
-import { Anchor, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Card, Group, Select, Stack, Text, Title } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { Link } from 'react-router';
 
 import { EnvironmentBadge } from '../../components/Badges';
 import { DialogError } from '../../components/ConfirmDialog';
-import { useAction, useDeviceModels, useLoginDefaults } from '../../hooks/queries';
+import { useAction, useConfigs, useDeviceModels, useLoginDefaults } from '../../hooks/queries';
 import { paths } from '../../paths';
 import { api } from '../../services/api';
-import type { Device } from '../../types/api';
+import type { ConfigVersion, Device, GeneratedFile } from '../../types/api';
+import { fmtDate } from '../../services/format';
+import { FileSource } from '../files/FileSource';
+import { fileOrigin } from '../files/fileWords';
+import { TEMPLATE_ROLES } from './zone';
 import { LoginSelect } from '../logins/LoginSelect';
-import { deviceInputFor, type Role, type RoleKey } from './roles';
+import { deviceInputFor, type Role, type RoleKey, roleName, ROLES } from './roles';
 
 /** Which login a device of each role uses at the start of its plan. */
 const LOGIN_HINT: Record<RoleKey, string> = {
@@ -23,8 +27,12 @@ const LOGIN_HINT: Record<RoleKey, string> = {
 
 /** One role of Stage a system step 1: its device and login, or one button that adds it with
  *  the bench defaults (D-121). */
-export function RoleCard({ role, device, projectId, systemName, simulated }: {
+export function RoleCard({ role, device, projectId, systemName, simulated, devices = [], onFiles }: {
   role: Role; device?: Device; projectId: string; systemName: string; simulated: boolean;
+  /** Every device of the system: the two 2930F choose which one plays this role (D-140). */
+  devices?: Device[];
+  /** A file made or imported on this card, chosen for step 2. */
+  onFiles?: (made: GeneratedFile[] | ConfigVersion) => void;
 }) {
   const models = useDeviceModels();
   const defaults = useLoginDefaults();
@@ -32,25 +40,54 @@ export function RoleCard({ role, device, projectId, systemName, simulated }: {
   const add = useAction(() => api.createDevice(projectId, deviceInputFor(role, { systemName, model, simulated, defaults: defaults.data })),
     `${role.title} added`, { errorInDialog: true });
   const setLogin = useAction((ref: string | null) => api.updateDevice(device!.id, { credential_ref_id: ref }), 'Login chosen');
+  // Which device plays this role, where the model has more than one (the two 2930F, D-140): the
+  // one chosen gets this role, the one it replaces gets the model's other role.
+  const sameModel = devices.filter((d) => d.model === role.model);
+  const otherRole = ROLES.find((r) => r.model === role.model && r.key !== role.key);
+  const choose = useAction(async (id: string) => {
+    await api.updateDevice(id, { role: role.title });
+    if (device && device.id !== id && otherRole) await api.updateDevice(device.id, { role: otherRole.title });
+  }, (_r) => `${roleName(role)} chosen`, { errorInDialog: true });
+  const files = useConfigs(device?.id ?? '');
+  const latest = (files.data ?? []).find((v) => v.kind !== 'backup');
+  const team = TEMPLATE_ROLES.filter((t) => t.wizardRole === role.key);
   const where = device?.management_address
     || (role.consoleCable ? `console cable${device?.console_port ? ` · ${device.console_port}` : ' only'}` : '');
   return (
     <Card>
       <Group justify="space-between" wrap="nowrap" mb={4}>
-        <Title order={2}>{role.title}</Title>
+        <Title order={2}>{roleName(role)}</Title>
         {device && <EnvironmentBadge env={device.environment} />}
       </Group>
       <Text size="xs" c="dimmed" mb="xs">{role.hint}</Text>
       {device ? (
         <Stack gap={6}>
+          {sameModel.length > 1 ? (
+            <Select label="Which device" size="sm" maw={420} allowDeselect={false}
+              description={`The device that is the ${role.teamName ?? role.title}${otherRole ? `; the other one becomes the ${otherRole.teamName ?? otherRole.title}` : ''}.`}
+              data={sameModel.map((d) => ({ value: d.id, label: `${d.name}${d.management_address ? ` · ${d.management_address}` : ''}` }))}
+              value={device.id} onChange={(v) => { if (v && v !== device.id) choose.mutate(v); }} />
+          ) : null}
           <Group gap="xs">
             <Anchor component={Link} to={paths.device(device.id)} fw={600} size="sm">{device.name}</Anchor>
             {where && <Text size="sm" ff="monospace" c="dimmed">{where}</Text>}
           </Group>
+          <DialogError error={choose.error} />
           {role.guided
             ? <Text size="xs" c="dimmed">{LOGIN_HINT[role.key]}</Text>
             : <LoginSelect projectId={projectId} maw={420} description={LOGIN_HINT[role.key]}
               value={device.credential_ref_id} onChange={(v) => setLogin.mutate(v)} />}
+          {team.length > 0 && (
+            // Its file, made right here from the team's template (D-140), or imported.
+            <Stack gap={4} mt={4}>
+              <Text size="sm" fw={600}>Its file{team.length > 1 ? 's' : ''} <Text span size="xs" c="dimmed" fw={400}>
+                ({team.map((t) => t.label).join(' and ')})</Text></Text>
+              {latest
+                ? <Text size="xs">{latest.reference || 'file'} · {fileOrigin(latest)} · {fmtDate(latest.created_at)}</Text>
+                : files.data && <Text size="xs" c="dimmed">No file yet.</Text>}
+              <FileSource device={device} compact zoneHere onMade={onFiles} />
+            </Stack>
+          )}
         </Stack>
       ) : (
         <Stack gap={6}>
