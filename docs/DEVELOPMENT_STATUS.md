@@ -1,6 +1,7 @@
 # Development Status
 
-_Last updated: 2026-12-01 — v106, Stage a system step 1: the right device in each role (team
+_Last updated: 2026-12-01 — v107, workflow audit phase 2: Approve and run everywhere (one dialog), a reason on
+every disabled button, B number, one way per task (D-141). v106, Stage a system step 1: the right device in each role (team
 names, Which device) and each device's file made on its card (D-140). v105, workflow audit phase 1: every missing file or setting comes
 with the way to fix it before the click (Generate from the team's template wherever a file is
 missing, readiness checks, failures in red, real place names; D-139). v104, Add device takes a console-only modem without an address
@@ -163,10 +164,13 @@ secondary flash done once on a new unit (2026-11-19/23); file load: **succeeded 
 FortiGate 101F staging.
 
 ## Next milestone
+**v107 on the bench**: a plan page and a staging plan page show **Approve and run…** (one dialog,
+as in the wizard); grey buttons say why; the device menu of a 2930F opens its console setup and
+its plan in Stage a system. Then phase 3 of the workflow audit (D-139): next steps after each
+action, no developer talk.
+
 **v105 on the bench**: New plan → the modem → **Generate from the team's template** → Check and
-preview; the BBU's Files tab (Generate, Import, no Intended settings). Then phases 2 and 3 of
-the workflow audit (D-139): Approve and run everywhere, reasons on every disabled button, one
-glossary; next steps after each action, no developer talk.
+preview; the BBU's Files tab (Generate, Import, no Intended settings).
 
 **v103 on the bench**: the modem's **SSH** button should reach its password prompt (D-137);
 if the window stops at another "no matching …" line, send it.

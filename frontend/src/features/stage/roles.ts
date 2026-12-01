@@ -22,7 +22,7 @@ export interface Role {
   hint: string;
   /** How it is cabled on the bench (docs/requirements/staging-run-design.md). */
   cable: string;
-  /** Its management address once its file is loaded, as the team's files set it. */
+  /** Its address once its file is loaded, as the team's files set it. */
   addressAfter: string;
   /** Why a real device of this role needs a 'login after loading' (its file sets a password
    * that its starting login does not have); absent when its starting login stays valid. */

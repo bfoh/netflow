@@ -14,6 +14,7 @@ import { DownloadBackupsButton } from '../systems/SystemPackage';
 import type { Ticks } from './finishTicks';
 import { portOff, type Role } from './roles';
 import { paths } from '../../paths';
+import { ReasonButton } from '../../components/ReasonButton';
 
 function Item({ done, title, children, manual, onTick }: {
   done: boolean; title: string; children?: ReactNode; manual?: boolean; onTick?: (v: boolean) => void;
@@ -131,8 +132,8 @@ export function FinishChecklist({ project, rows, allStaged, licenseLoaded, ticks
         </Item>
         <Item manual done={!!ticks.powered} onTick={(v) => tick({ powered: v })} title="Devices powered off and labelled" />
         <DialogError error={finish.error} />
-        <Group justify="flex-end">
-          <Button disabled={!ready} loading={finish.isPending} onClick={() => finish.mutate(undefined)}>Finish staging</Button>
+        <Group align="flex-start" justify="flex-end">
+          <ReasonButton reason="Complete every item above first." disabled={!ready} loading={finish.isPending} onClick={() => finish.mutate(undefined)}>Finish staging</ReasonButton>
         </Group>
       </Stack>
     </Card>

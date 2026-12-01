@@ -15,9 +15,8 @@ import { SafetyHint } from '../components/SafetyHint';
 import { fmtDate } from '../services/format';
 import { RUNNING_STATES, useAction, useDeployment, usePolicy, useProjectDevices } from '../hooks/queries';
 import { api, getActor } from '../services/api';
-import { ApproveFields } from '../features/plans/ApproveFields';
-import { approveAlone, needsSecondPerson, soloOffered } from '../features/plans/soloApproval';
-import { defaultWindow, windowBody, windowProblem } from '../features/plans/window';
+import { DecisionDialog } from '../features/plans/Decision';
+import { DECISION_LABEL, type DecisionMode, decisionFor } from '../features/plans/soloApproval';
 import { ReasonButton } from '../components/ReasonButton';
 import type { Deployment } from '../types/api';
 import { applyModeLabel, PLAN_STAGES, planKind, stageLabel, stateLabel } from '../services/labels';
@@ -46,58 +45,60 @@ const OUTCOME: Record<string, { kind: NoticeKind; title: string; text: string }>
 };
 
 function Actions({ dep, onRunning }: { dep: Deployment; onRunning: (running: boolean) => void }) {
-  const [confirm, { open, close }] = useDisclosure();
-  const [windowOpen, { open: openWindow, close: closeWindow }] = useDisclosure();
+  const [decideOpen, { open: openDecide, close: closeDecide }] = useDisclosure();
   const firmware = dep.kind === 'firmware';
   const policy = usePolicy();
-  // The same window, approver words and "staging alone" as Stage a system (D-121).
   const actor = getActor();
-  const [win, setWin] = useState(defaultWindow);
-  const [solo, setSolo] = useState(false);
-  const second = needsSecondPerson(policy.data, { firmware, maker: dep.created_by, actor });
-  const offered = soloOffered(policy.data, { firmware, maker: dep.created_by, actor });
-  const approve = useAction(() => {
-    const call = () => api.approveDeployment(dep.id, firmware ? windowBody(win) : undefined);
-    return second && solo ? approveAlone(call) : call();
-  }, 'Plan approved', { errorInDialog: firmware });
-  const approveBlocked = firmware && windowProblem(win) ? 'Correct the window first.'
-    : second && !(offered && solo) ? (offered ? 'Tick “I am staging alone”, or let a second person approve it.' : 'A second person must approve it.')
-      : null;
+  // One rule on every page (D-141): approve and run in one confirmation, unless a second
+  // person approves a firmware plan; the dialog is the staging plan's (D-121).
+  const waits = dep.state === 'awaiting_approval';
+  const choice = decisionFor(policy.data, { firmware: firmware && waits, maker: dep.created_by, actor });
+  const [mode, setMode] = useState<DecisionMode>('run');
   const [ask, confirmDialog] = useConfirm();
   const [started, setStarted] = useState(false);
   const [stopOpen, { open: openStop, close: closeStop }] = useDisclosure();
-  const execute = useAction(() => api.executeDeployment(dep.id),
-    'Run started on the server; the events below show each step');
   const stop = useAction(() => api.stopDeployment(dep.id), 'Stop requested');
   const cancel = useAction(() => api.cancelDeployment(dep.id), 'Plan cancelled', { errorInDialog: true });
   // Between the start request and the first stored step the plan still reads "ready".
-  const running = execute.isPending || (started && dep.state === 'ready');
+  const running = started && dep.state === 'ready';
   const active = running || RUNNING_STATES.has(dep.state);
   useEffect(() => onRunning(running), [running, onRunning]);
   const canCancel = ['draft', 'awaiting_approval', 'ready'].includes(dep.state);
   const [askToDelete, deleteDialog, canDelete] = usePlanDelete();
   const navigate = useNavigate();
   const devices = useProjectDevices(dep.project_id);
-  const realNames = dep.targets.map((t) => devices.data?.find((x) => x.id === t.device_id))
-    .filter((x) => x && x.environment !== 'simulated').map((x) => x!.name);
+  const planDevices = dep.targets.map((t) => devices.data?.find((x) => x.id === t.device_id))
+    .filter((x) => !!x).map((x) => ({ name: x!.name, real: x!.environment !== 'simulated' }));
+  const realNames = planDevices.filter((d) => d.real).map((d) => d.name);
   const decide = !dep.dry_run && ['awaiting_approval', 'ready'].includes(dep.state) && !active;
+  const n = dep.targets.length;
+  const what = (
+    <Text size="sm">
+      {firmware
+        ? (dep.dry_run
+          ? `Connects to ${n} device(s) and reads identity and running version. Nothing is changed.`
+          : `Upgrades ${n} device(s) one at a time: back up configuration, stage, install, reboot, wait for the device, verify the version. Stops at the first failure.`)
+        : dep.dry_run
+          ? `Connects to ${n} device(s), checks identity and compares configurations. Nothing is changed.`
+          : `Backs up and then changes ${n} device(s) with ${applyModeLabel(dep.apply_mode)}, verifies the result and puts the device back where it can if anything fails.`}
+    </Text>
+  );
+  const press = (m: DecisionMode) => { setMode(m); openDecide(); };
+  const title = mode === 'run' && dep.dry_run ? 'Run dry run' : DECISION_LABEL[mode];
   return (
     <Stack gap={4} align="flex-end">
-    <Group>
-      {dep.state === 'awaiting_approval' && <Button onClick={() => (firmware ? openWindow() : approve.mutate())} loading={approve.isPending}>Approve</Button>}
-      <Modal opened={windowOpen} onClose={closeWindow} title="Approve firmware upgrade">
-        <Stack>
-          <ApproveFields firmware window={win} onWindow={setWin} maker={dep.created_by} actor={actor}
-            second={second} soloOffered={offered} solo={solo} onSolo={setSolo} />
-          <DialogError error={approve.error} />
-          <Group justify="flex-end" align="flex-start">
-            <Button variant="default" onClick={closeWindow} data-autofocus>Cancel</Button>
-            <ReasonButton loading={approve.isPending} disabled={!!approveBlocked} reason={approveBlocked}
-              onClick={() => approve.mutate(undefined, { onSuccess: closeWindow })}>Approve</ReasonButton>
-          </Group>
-        </Stack>
-      </Modal>
-      {dep.state === 'ready' && !started && <Button color={dep.dry_run ? 'indigo' : 'orange'} onClick={open} loading={running}>{dep.dry_run ? 'Run dry run' : 'Run plan'}</Button>}
+    <Group align="flex-start">
+      {waits && choice.mode === 'both' && <ReasonButton color="orange" disabled={!!choice.blocked} reason={choice.blocked}
+        onClick={() => press('both')}>Approve and run…</ReasonButton>}
+      {waits && choice.mode === 'approve' && <Button onClick={() => press('approve')}>Approve…</Button>}
+      {dep.state === 'ready' && !started && <Button color={dep.dry_run ? 'indigo' : 'orange'} onClick={() => press('run')}>
+        {dep.dry_run ? 'Run dry run…' : 'Run…'}</Button>}
+      <DecisionDialog opened={decideOpen} onClose={closeDecide} title={title} mode={mode} what={what}
+        devices={planDevices.length ? planDevices : [{ name: 'This device', real: false }]} readOnly={dep.dry_run}
+        firmwareToApprove={firmware && waits} firmwareToRun={firmware} maker={dep.created_by}
+        approve={(w) => api.approveDeployment(dep.id, firmware ? w : undefined)} run={() => api.executeDeployment(dep.id)}
+        done={{ approve: 'Plan approved: it can run now', run: 'Run started on the server; the events below show each step' }}
+        onDone={() => { if (mode !== 'approve') setStarted(true); }} />
       {confirmDialog}
       {deleteDialog}
       {!active && (canCancel || canDelete(dep)) && (
@@ -129,29 +130,8 @@ function Actions({ dep, onRunning }: { dep: Deployment; onRunning: (running: boo
           </Group>
         </Stack>
       </Modal>
-      <Modal opened={confirm} onClose={close} title={dep.dry_run ? 'Run dry run' : 'Run plan'}>
-        <Stack>
-          <Text size="sm">
-            {firmware
-              ? (dep.dry_run
-                ? `Connects to ${dep.targets.length} device(s) and reads identity and running version. Nothing is changed.`
-                : `Upgrades ${dep.targets.length} device(s) one at a time: back up configuration, stage, install, reboot, wait for the device, verify the version. Stops at the first failure.`)
-              : dep.dry_run
-                ? `Connects to ${dep.targets.length} device(s), checks identity and compares configurations. Nothing is changed.`
-                : `Backs up and then changes ${dep.targets.length} device(s) with ${applyModeLabel(dep.apply_mode)}, verifies the result and puts the device back where it can if anything fails.`}
-          </Text>
-          {realNames.length > 0 && !dep.dry_run
-            ? <Notice kind="caution" compact title={`${realNames.length === 1 ? 'A real device' : `${realNames.length} real devices`} will be changed`}>
-                {realNames.join(', ')}: equipment on your bench, not a simulation.</Notice>
-            : <Hint>{dep.dry_run ? 'A dry run only reads from the devices.' : 'Every device in this plan is simulated: nothing real is touched.'}</Hint>}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close} data-autofocus>Cancel</Button>
-            <Button color={dep.dry_run ? 'indigo' : 'orange'} onClick={() => { close(); setStarted(true); execute.mutate(undefined, { onError: () => setStarted(false) }); }}>Confirm</Button>
-          </Group>
-        </Stack>
-      </Modal>
     </Group>
-    {decide && <SafetyHint real={realNames.length > 0} firmware={firmware} />}
+    {decide && !decideOpen && <SafetyHint real={realNames.length > 0} firmware={firmware} />}
     </Stack>
   );
 }
@@ -269,10 +249,10 @@ function AttentionPanel({ d }: { d: Deployment }) {
             placeholder="e.g. console: show running-config matches the file; device saved" autosize minRows={2}
             maxLength={500} value={note} onChange={(e) => setNote(e.currentTarget.value)} data-autofocus />
           <DialogError error={mark.error} />
-          <Group justify="flex-end">
+          <Group align="flex-start" justify="flex-end">
             <Button variant="default" onClick={close} data-autofocus>Cancel</Button>
-            <Button disabled={note.trim().length < 5} loading={mark.isPending}
-              onClick={() => mark.mutate(undefined, { onSuccess: close })}>Mark as checked</Button>
+            <ReasonButton reason="Write at least 5 characters." disabled={note.trim().length < 5} loading={mark.isPending}
+              onClick={() => mark.mutate(undefined, { onSuccess: close })}>Mark as checked</ReasonButton>
           </Group>
         </Stack>
       </Modal>

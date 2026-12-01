@@ -44,6 +44,17 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v107: one way and one word (D-141)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. Open a plan waiting for approval (Plans, or a staging plan): one button, **Approve and run…**,
+   with the same dialog as Stage a system. With real-device changes off, its **Approve and run**
+   is grey and says to turn the switch on (the turn-on is right above it).
+3. Any grey button now says what is missing underneath it.
+4. A 2930F's menu (⋯): **Console setup** and **Make its plan in Stage a system…** open the wizard;
+   **Ping and traceroute…** is one item.
+5. **Add device** → Aruba 2930F: the **Role** list has BH-DMZ switch and LTE switch, and the
+   bench address and default login are filled in. The zone field's neighbour is now **B number**.
+
 ## What is new in v106: step 1 makes the files (D-140)
 1. Run the updater; refresh the browser (no database change, no restart needed).
 2. Stage a system → your system → step 1: the cards say **BH-DMZ switch**, **LTE switch**, **Tetra

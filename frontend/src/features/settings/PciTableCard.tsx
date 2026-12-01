@@ -38,7 +38,7 @@ export function PciTableCard() {
             {(props) => <Button {...props} variant="light" leftSection={<IconFileImport size={16} />} loading={load.isPending}>
               {t ? 'Import a new table…' : 'Import the table…'}</Button>}
           </FileButton>
-          {t && <TextInput label="Look up a system" w={160} placeholder="e.g. B007" value={lookup}
+          {t && <TextInput label="Look up a B number" w={160} placeholder="e.g. B007" value={lookup}
             onChange={(e) => setLookup(e.currentTarget.value)} />}
           {t && system && <Text size="sm" pb={6}>{row.data ? `${row.data.system}: ${row.data.pcis.filter((p) => p !== null).join(', ')}`
             : row.isError ? `${system} is not in the table` : '…'}</Text>}

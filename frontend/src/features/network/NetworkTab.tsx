@@ -18,6 +18,7 @@ import { DeviceMenu } from '../devices/DeviceMenu';
 import { ChooseNetworkAddress } from './ChooseNetworkAddress';
 import { CopyCommand } from './CopyCommand';
 import { DEPLOY_SWITCH_LINE, gatewayOf, READ_SWITCH_LINE } from './network';
+import { ReasonButton } from '../../components/ReasonButton';
 
 /**
  * After staging (D-125, D-135): UNDM reaches each device at its network address, through the BFW, and at
@@ -124,11 +125,11 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
                     <Anchor component={Link} to={paths.device(d.id)} fw={600} size="sm" style={{ whiteSpace: 'nowrap' }}>{d.name}</Anchor>
                     <EnvironmentBadge env={d.environment} />{d.id === gateway?.id && <Tag tone="info" size="sm">BFW</Tag>}
                   </Group></Table.Td>
-                  <Table.Td><Group gap="xs" wrap="nowrap">
+                  <Table.Td><Group align="flex-start" gap="xs" wrap="nowrap">
                     {d.network_address && <Text size="sm" ff="monospace">{d.network_address}</Text>}
-                    <Button size="compact-xs" variant={d.network_address ? 'subtle' : 'light'} disabled={!!d.locked_by_deployment_id}
+                    <ReasonButton reason="A plan is changing it now." size="compact-xs" variant={d.network_address ? 'subtle' : 'light'} disabled={!!d.locked_by_deployment_id}
                       onClick={() => setChoosing(d)} aria-label={`Choose the network address of ${d.name} from its file`}>
-                      {d.network_address ? 'Change…' : 'Choose…'}</Button>
+                      {d.network_address ? 'Change…' : 'Choose…'}</ReasonButton>
                   </Group></Table.Td>
                   <Table.Td><Text size="sm" ff="monospace">{d.management_address || (consoleCable(d) ? 'console cable' : '—')}</Text></Table.Td>
                   <Table.Td><Uses device={d} /></Table.Td>

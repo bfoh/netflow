@@ -17,6 +17,7 @@ import { api } from '../../services/api';
 import { downloadText } from '../../services/format';
 import type { BootstrapPreview, BootstrapProfile, BootstrapResult, Device } from '../../types/api';
 import { roleOf } from '../stage/roles';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const BAUD = ['9600', '19200', '38400', '57600', '115200'];
 const STATUS: Record<BootstrapResult['status'], { kind: NoticeKind; title: string }> = {
@@ -108,10 +109,10 @@ export function ArubaBootstrap({ device, simulated, back }: {
             The bench cabling uses port {role.consolePort} for this switch ({role.title}). Port {port.trim()} is used only if you cable it so.
           </Notice>
         )}
-        <Group mt="sm">
-          <Button variant="default" disabled={!complete} loading={save.isPending} onClick={() => save.mutate()}>Save settings</Button>
-          <Button variant="light" disabled={!complete} loading={doPreview.isPending}
-            onClick={() => doPreview.mutate(undefined, { onSuccess: setPreview })}>Preview commands</Button>
+        <Group align="flex-start" mt="sm">
+          <ReasonButton reason="Fill in the VLAN, its name, the port and the address/prefix first." variant="default" disabled={!complete} loading={save.isPending} onClick={() => save.mutate()}>Save settings</ReasonButton>
+          <ReasonButton reason={null} variant="light" disabled={!complete} loading={doPreview.isPending}
+            onClick={() => doPreview.mutate(undefined, { onSuccess: setPreview })}>Preview commands</ReasonButton>
         </Group>
         {preview && (
           <Stack gap="xs" mt="md">
@@ -136,9 +137,9 @@ export function ArubaBootstrap({ device, simulated, back }: {
             program can use a COM port. Settings used: 8 data bits, no parity, 1 stop bit.
           </Text>
         )}
-        <Group mt="md">
-          <Button leftSection={<IconTerminal2 size={16} />} disabled={!complete || !serialPort || !!blocked}
-            onClick={() => { setConfirm(''); open(); }}>Run console setup…</Button>
+        <Group align="flex-start" mt="md">
+          <ReasonButton reason={!complete ? 'Fill in the settings above first.' : !serialPort ? 'Choose the serial port first.' : 'Real-device changes are off: turn them on first.'} leftSection={<IconTerminal2 size={16} />} disabled={!complete || !serialPort || !!blocked}
+            onClick={() => { setConfirm(''); open(); }}>Run console setup…</ReasonButton>
           <SafetyHint real={!simulated} />
         </Group>
       </Card>
@@ -208,9 +209,9 @@ export function ArubaBootstrap({ device, simulated, back }: {
                 <Text size="xs">Erased with <b>{loginName(currentLogin) ?? 'the login it has now (choose it above)'}</b>, then set up
                   with <b>{ownLogin?.name ?? 'the approved login (choose it above)'}</b>. If the switch keeps its password after
                   the erase, UNDM carries on with the login it has now.</Text>
-                <Group gap="xs">
-                  <Button size="xs" variant="light" disabled={!currentLogin} loading={identify.isPending}
-                    onClick={() => { setEraseOk(false); identify.mutate(undefined, { onSuccess: setSeen }); }}>Read its name from the console</Button>
+                <Group align="flex-start" gap="xs">
+                  <ReasonButton reason="Choose the login it has now first (above)." size="xs" variant="light" disabled={!currentLogin} loading={identify.isPending}
+                    onClick={() => { setEraseOk(false); identify.mutate(undefined, { onSuccess: setSeen }); }}>Read its name from the console</ReasonButton>
                   <Text size="xs" c="dimmed">Logs in and reads the name. Changes nothing.</Text>
                 </Group>
                 <DialogError error={identify.error} />
@@ -232,11 +233,11 @@ export function ArubaBootstrap({ device, simulated, back }: {
               : 'Keep the cable connected.'}</Notice>
           )}
           <DialogError error={run.error} />
-          <Group justify="flex-end">
+          <Group align="flex-start" justify="flex-end">
             <Button variant="default" onClick={close}>Cancel</Button>
-            <Button color={erase ? 'red' : 'orange'} disabled={confirm.trim() !== device.name || (erase && (!currentLogin || !hostname || !eraseOk || !!ownProblem))}
+            <ReasonButton reason={confirm.trim() !== device.name ? `Type ${device.name} first.` : !currentLogin ? 'Choose the login it has now first.' : !hostname ? 'Read its name from the console first.' : !eraseOk ? 'Tick that this is the switch to erase first.' : ownProblem} color={erase ? 'red' : 'orange'} disabled={confirm.trim() !== device.name || (erase && (!currentLogin || !hostname || !eraseOk || !!ownProblem))}
               loading={run.isPending}
-              onClick={() => run.mutate(undefined, { onSuccess: (r) => { setResult(r); close(); } })}>{erase ? 'Erase and set up' : 'Run console setup'}</Button>
+              onClick={() => run.mutate(undefined, { onSuccess: (r) => { setResult(r); close(); } })}>{erase ? 'Erase and set up' : 'Run console setup'}</ReasonButton>
           </Group>
         </Stack>
       </Modal>

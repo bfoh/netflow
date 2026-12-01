@@ -1,4 +1,4 @@
-import { Anchor, Button, Card, Group, Select, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Card, Group, Select, Stack, Text, Title } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { Link } from 'react-router';
 
@@ -14,6 +14,7 @@ import { fileOrigin } from '../files/fileWords';
 import { TEMPLATE_ROLES } from './zone';
 import { LoginSelect } from '../logins/LoginSelect';
 import { deviceInputFor, type Role, type RoleKey, roleName, ROLES } from './roles';
+import { ReasonButton } from '../../components/ReasonButton';
 
 /** Which login a device of each role uses at the start of its plan. */
 const LOGIN_HINT: Record<RoleKey, string> = {
@@ -93,8 +94,8 @@ export function RoleCard({ role, device, projectId, systemName, simulated, devic
         <Stack gap={6}>
           <Text size="sm">Not in this system yet.</Text>
           <DialogError error={add.error} />
-          <Group><Button size="xs" variant="default" leftSection={<IconPlus size={14} />} loading={add.isPending} disabled={!model}
-            onClick={() => add.mutate(undefined)}>Add it ({role.address || 'console cable only'})</Button></Group>
+          <Group align="flex-start"><ReasonButton reason={models.isLoading ? null : 'This model is not in the model list.'} size="xs" variant="default" leftSection={<IconPlus size={14} />} loading={add.isPending} disabled={!model}
+            onClick={() => add.mutate(undefined)}>Add it ({role.address || 'console cable only'})</ReasonButton></Group>
         </Stack>
       )}
     </Card>

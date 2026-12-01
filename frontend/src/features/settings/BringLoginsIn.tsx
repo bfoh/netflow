@@ -10,6 +10,7 @@ import { useAction } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { SharedLoginGroup } from '../../types/api';
 import { replaceLogins } from '../stage/choices';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -49,12 +50,12 @@ function Bring({ groups, onClose }: { groups: SharedLoginGroup[]; onClose: () =>
         </Table>
       </Table.ScrollContainer>
       <DialogError error={run.error} />
-      <Group justify="flex-end">
+      <Group align="flex-start" justify="flex-end">
         <Button variant="default" onClick={onClose} data-autofocus>Cancel</Button>
-        <Button leftSection={<IconArrowsJoin size={16} />} loading={run.isPending} disabled={blank}
+        <ReasonButton reason="Give every login a name first." leftSection={<IconArrowsJoin size={16} />} loading={run.isPending} disabled={blank}
           onClick={() => run.mutate(undefined, { onSuccess: onClose })}>
           Bring {plural(logins, 'login')} here
-        </Button>
+        </ReasonButton>
       </Group>
     </Stack>
   );

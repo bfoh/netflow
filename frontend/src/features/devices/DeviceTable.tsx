@@ -15,6 +15,7 @@ import { connectionOf } from './connection';
 import type { Device, OperationResult } from '../../types/api';
 import { humanize } from '../../services/labels';
 import { paths } from '../../paths';
+import { ReasonButton } from '../../components/ReasonButton';
 
 /**
  * Inventory table with multi-select and bulk actions.
@@ -24,7 +25,7 @@ import { paths } from '../../paths';
  * the plan itself is the gate. Deleting removes the device from UNDM only (confirmed).
  */
 const BULK = [
-  { value: 'get_facts', label: 'Retrieve device information' },
+  { value: 'get_facts', label: 'Read information' },
   { value: 'backup_configuration', label: 'Back up configuration' },
   { value: 'generate', label: 'Generate configuration' },
   { value: 'deploy', label: 'Make a plan…' },
@@ -116,13 +117,11 @@ export function DeviceTable({ devices, showProject, projectNames, selected: oute
       <Group justify="space-between" p="sm" wrap="wrap">
         <Group gap="xs">
           <Text size="sm">Selected: <b>{sel.length}</b></Text>
-          <Button size="compact-sm" variant="subtle" disabled={sel.length === 0} onClick={() => setSelected([])}>Clear</Button>
+          {sel.length > 0 && <Button size="compact-sm" variant="subtle" onClick={() => setSelected([])}>Clear</Button>}
         </Group>
-        <Group gap="xs">
+        <Group align="flex-start" gap="xs">
           <Select size="xs" data={BULK} value={action} onChange={setAction} aria-label="Bulk action" w={230} />
-          <Tooltip label="A plan can only include devices from one system" disabled={!multiProject}>
-            <Button size="xs" onClick={perform} disabled={sel.length === 0 || multiProject} loading={bulk.isPending}>Perform</Button>
-          </Tooltip>
+          <ReasonButton reason={sel.length === 0 ? 'Select devices first.' : 'A plan can only include devices from one system: select devices of one system.'} size="xs" onClick={perform} disabled={sel.length === 0 || multiProject} loading={bulk.isPending}>Perform</ReasonButton>
         </Group>
       </Group>
       <Table.ScrollContainer minWidth={900}>

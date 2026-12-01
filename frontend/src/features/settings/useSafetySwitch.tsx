@@ -6,6 +6,7 @@ import { Notice } from '../../components/Notice';
 import { useAction } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { SafetySwitch } from '../../types/api';
+import { ReasonButton } from '../../components/ReasonButton';
 
 export interface SwitchInfo {
   key: SafetySwitch;
@@ -55,12 +56,12 @@ export function useSafetySwitch() {
           <Text size="sm">Plans still need approval before they run, and you can stop a running plan. Turn this back when you have finished.</Text>
           <Checkbox label="The devices are spare units on an isolated bench" checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} />
           <DialogError error={confirmed.error} />
-          <Group justify="flex-end">
+          <Group align="flex-start" justify="flex-end">
             <Button variant="default" onClick={() => setAsked(null)} data-autofocus>Cancel</Button>
-            <Button color="red" disabled={!sure} loading={confirmed.isPending}
+            <ReasonButton reason="Tick that the devices are spare units first." color="red" disabled={!sure} loading={confirmed.isPending}
               onClick={() => confirmed.mutate({ [asked.info.key]: asked.value }, { onSuccess: () => setAsked(null) })}>
               Turn {asked.value ? 'on' : 'off'}
-            </Button>
+            </ReasonButton>
           </Group>
         </Stack>
       )}

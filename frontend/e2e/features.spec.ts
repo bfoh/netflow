@@ -34,6 +34,7 @@ test('import config, draw topology, upgrade firmware (simulated)', async ({ page
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('combobox', { name: 'Device model' }).click();
     await page.getByRole('option', { name: model }).click();
+    await dialog.getByText('Simulated device', { exact: true }).click();  // D-141: a new system adds real devices unless told
     await dialog.getByLabel('Device name').fill(name);
     await dialog.getByLabel('Address', { exact: true }).fill(addr);
     await dialog.getByRole('button', { name: 'Add device' }).click();
@@ -99,10 +100,11 @@ test('import config, draw topology, upgrade firmware (simulated)', async ({ page
   // A different person approves with a maintenance window, then executes.
   await setActor(page, 'e2e-approver');
   await page.goto(planUrl);
-  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  // D-141: the second person approves (a press of its own), then the run is the next one.
+  await page.getByRole('button', { name: 'Approve…', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
-  await page.getByRole('button', { name: 'Run plan' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Run…', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run', exact: true }).click();
   await expect(page.getByText('Plan succeeded')).toBeVisible();
   await expect(page.getByText(/→ 10\.2\.0/)).toBeVisible();
 });

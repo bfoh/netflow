@@ -253,7 +253,7 @@ def render_for(tpl: ConfigTemplate, zone: int | None, session: Session | None = 
     v = values or Values(zone)
     needs = zr.needs(tpl.text) | zr.needs(tpl.filename)
     if "system" in needs and v.system is None:
-        raise ServiceError("This file depends on the system: set the system (e.g. B007) in "
+        raise ServiceError("This file depends on the B number: set the B number (e.g. B007) in "
                            "Stage a system, step 1")
     pcis: tuple[int, ...] = ()
     if "pci" in needs and v.system is not None:
@@ -350,7 +350,7 @@ def files_zip(session: Session, actor: str, zone: int, system: str | None = None
                                    f"{ROLES[role]}: choose the modem's login first (step 1)")
                     continue
             if "system" in needs and sys_ref is None:
-                skipped.append(f"{ROLES[role]}: needs the system (e.g. B007)")
+                skipped.append(f"{ROLES[role]}: needs the B number (e.g. B007)")
                 continue
             try:
                 name, text = render_for(tpl, zone, session, Values(zone, sys_ref, secret))

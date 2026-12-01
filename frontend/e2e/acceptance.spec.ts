@@ -29,6 +29,7 @@ test('create project, add devices, generate, deploy (simulated), audit', async (
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('combobox', { name: 'Device model' }).click();
     await page.getByRole('option', { name: model }).click();
+    await dialog.getByText('Simulated device', { exact: true }).click();  // D-141: a new system adds real devices unless told
     await dialog.getByLabel('Device name').fill(name);
     await dialog.getByLabel('Role', { exact: true }).fill(role);
     await dialog.getByLabel('Address', { exact: true }).fill(address);
@@ -53,7 +54,7 @@ test('create project, add devices, generate, deploy (simulated), audit', async (
   await page.getByRole('button', { name: 'Add interface' }).click();
   await page.getByLabel('Interface', { exact: true }).fill('vlan99');
   await page.getByLabel('Address', { exact: true }).fill(`10.200.${octet}.11/24`);
-  await page.getByRole('button', { name: 'Save intent' }).click();
+  await page.getByRole('button', { name: 'Save the intended settings' }).click();
   await expect(page.getByText('Intent saved').last()).toBeVisible();
   await page.getByRole('tab', { name: 'Files' }).click();
   await page.getByRole('button', { name: 'Make from its Intended settings' }).click();
@@ -68,7 +69,7 @@ test('create project, add devices, generate, deploy (simulated), audit', async (
   await page.getByRole('button', { name: 'Add interface' }).click();
   await page.getByLabel('Interface', { exact: true }).fill('internal1');
   await page.getByLabel('Address', { exact: true }).fill(`10.200.${octet}.1/24`);
-  await page.getByRole('button', { name: 'Save intent' }).click();
+  await page.getByRole('button', { name: 'Save the intended settings' }).click();
   await expect(page.getByText('Intent saved').last()).toBeVisible();
   await page.getByRole('tab', { name: 'Files' }).click();
   await page.getByRole('button', { name: 'Make from its Intended settings' }).click();
@@ -85,9 +86,9 @@ test('create project, add devices, generate, deploy (simulated), audit', async (
   await expect(page.getByText('Waiting for approval').first()).toBeVisible();
 
   // 12-13. approve, execute, inspect progress and outcome
-  await page.getByRole('button', { name: 'Approve', exact: true }).click();
-  await page.getByRole('button', { name: 'Run plan' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+  // D-141: one press approves and runs, after one confirmation.
+  await page.getByRole('button', { name: 'Approve and run…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve and run', exact: true }).click();
   await expect(page.getByText('Plan succeeded')).toBeVisible();
   await expect(page.getByText('Verified', { exact: true })).toHaveCount(2);
 

@@ -18,7 +18,7 @@ import type { Role, RoleKey } from './roles';
 import { normalSystem, systemInName, TEMPLATE_ROLES, zoneInName, zoneWords } from './zone';
 import { paths } from '../../paths';
 
-/** Step 1: the system's zone (D-111) and system (D-114), prefilled from its name (B007z045 → B007, 45). */
+/** Step 1: the system's zone (D-111) and B number (D-114), prefilled from its name (B007z045 → B007, 45). */
 export function ZoneField({ project }: { project: Project }) {
   const guess = zoneInName(project.name);
   const sysGuess = systemInName(project.name);
@@ -54,8 +54,8 @@ export function ZoneField({ project }: { project: Project }) {
         <NumberInput label="Zone" w={120} min={1} max={128} value={value} onChange={setValue}
           error={zoneOk ? undefined : '1 to 128'}
           description={!project.zone && guess ? `From the name: ${guess}` : undefined} />
-        <TextInput label="System" w={140} value={sysText} onChange={(e) => setSysText(e.currentTarget.value)}
-          placeholder="e.g. B007" error={sysText.trim() && !system ? 'A B system, e.g. B007' : undefined}
+        <TextInput label="B number" w={140} value={sysText} onChange={(e) => setSysText(e.currentTarget.value)}
+          placeholder="e.g. B007" error={sysText.trim() && !system ? 'A B number, e.g. B007' : undefined}
           description={!project.system_id && sysGuess ? `From the name: ${sysGuess}` : undefined} />
         <Beside role="status">
           {save.isPending || ready

@@ -91,7 +91,7 @@ def test_pci_table_reads_xlsx_and_csv_and_refuses_what_it_cannot_trust():
     for bad, words in [([["Name", "x"], ["B7", 1]], "No header row"),
                        ([HEADER, ["B7", 600, 1, 1, 1]], "not a valid PCI"),
                        ([HEADER, ["B7", 1, 2, 3, 4], ["B07", 1, 2, 3, 4]], "listed twice"),
-                       ([HEADER, ["Seven", 1, 2, 3, 4]], "not a system ID")]:
+                       ([HEADER, ["Seven", 1, 2, 3, 4]], "not a B number")]:
         with pytest.raises(pci_table.PciTableError, match=words):
             pci_table.parse(workbook(bad))
     with pytest.raises(pci_table.PciTableError, match="DOCTYPE"):
@@ -107,7 +107,7 @@ def test_system_rules_give_the_other_systems_files():
     hexes = zr.templatize("serial 4FB007A1\nname B007-x\n", 41, b7).text
     assert "4FB007A1" in hexes and "B${sys3}-x" in hexes
     assert zr.needs(t.text) == {"system", "pci"} and zr.cells_of(t.text) == 2
-    with pytest.raises(zr.ZoneError, match="needs the system"):
+    with pytest.raises(zr.ZoneError, match="needs the B number"):
         zr.render(t.text, 42)
     with pytest.raises(zr.ZoneError, match="PCI table"):
         zr.render(t.text, 42, b9)

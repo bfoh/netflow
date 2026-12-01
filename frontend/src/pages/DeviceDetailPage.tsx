@@ -30,6 +30,7 @@ import type { Device } from '../types/api';
 import { portOff } from '../features/stage/roles';
 import { auditActionLabel, capabilityLabel, driverLabel, factLabel, humanize, MAIN_FACTS, stateLabel } from '../services/labels';
 import { paths } from '../paths';
+import { ReasonButton } from '../components/ReasonButton';
 
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return <Table.Tr><Table.Td c="dimmed" w={190}>{k}</Table.Td><Table.Td>{v || '—'}</Table.Td></Table.Tr>;
@@ -121,7 +122,7 @@ function Overview({ d }: { d: Device }) {
           {facts ? (
             <Table aria-label="What the device reported" verticalSpacing={4}><Table.Tbody>
               {main.map((k) => <Row key={k} k={factLabel(k)} v={String(flat[k])} />)}
-              <Row k="Retrieved" v={fmtDate(d.facts_retrieved_at)} />
+              <Row k="Information read" v={fmtDate(d.facts_retrieved_at)} />
             </Table.Tbody></Table>
           ) : <Text size="sm" c="dimmed">Nothing read yet. Use Read information: the values on the left are what you entered, not what the device says.</Text>}
           {facts && (
@@ -249,7 +250,7 @@ export function DeviceDetailPage() {
         breadcrumbs={crumbs}
         badges={<><EnvironmentBadge env={d.environment} />{d.provisioning_status !== 'planned' && <StateBadge state={d.provisioning_status} />}</>}
         description={`${d.manufacturer} ${d.model}${addresses(d)}`}
-        secondary={<Button variant="default" leftSection={<IconEdit size={16} />} onClick={openEdit} disabled={!!d.locked_by_deployment_id}>Edit</Button>}
+        secondary={<ReasonButton reason="A plan is changing it now." variant="default" leftSection={<IconEdit size={16} />} onClick={openEdit} disabled={!!d.locked_by_deployment_id}>Edit</ReasonButton>}
         primary={<Button leftSection={<IconPlugConnected size={16} />} loading={test.isPending} onClick={() => test.mutate(undefined, { onSuccess: (r) => reportResult(d.name, r, `${d.name} answers${r.address ? ` at ${r.address}` : ''}: ${r.message || 'connected'}`) })}>Test connection</Button>}
         more={<DeviceMenu device={d} size="lg" onEdit={openEdit} onDelete={() => ask({
           title: `Delete ${d.name}?`, confirmLabel: 'Delete device', typed: d.name,

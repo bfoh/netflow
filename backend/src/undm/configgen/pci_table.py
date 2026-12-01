@@ -136,7 +136,7 @@ def parse(data: bytes, filename: str = "") -> dict[str, list[int | None]]:
             continue
         key = re.sub(r"\s+", "", row[system_col]).upper()
         if not re.fullmatch(r"[A-Z]\d{1,3}", key):
-            raise PciTableError(f"'{row[system_col]}' is not a system ID like B7")
+            raise PciTableError(f"'{row[system_col]}' is not a B number like B7")
         key = key[0] + str(int(key[1:]))
         if key in out:
             raise PciTableError(f"{key} is listed twice")

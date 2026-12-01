@@ -234,8 +234,26 @@ describe('application shell', () => {
     view.unmount();
     mockApi({ '/policy': pol, '/deployments/dep1': dep, '/projects/p1/devices': [device({})] });  // simulated
     renderAt('/plans/dep1');
-    expect(await screen.findByRole('button', { name: 'Run plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Run…' })).toBeInTheDocument();
     expect(screen.queryByText(/Real-device changes are/)).not.toBeInTheDocument();
+  });
+
+  it('a plan page approves and runs in one press, and Run says why it cannot start (D-141)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const pol = { enable_real_device_writes: false, enable_real_device_firmware: false, allow_production_read_only: false,
+      allow_production_deployments: false, require_separate_approver: false, firmware_require_separate_approver: true, locked: [] };
+    const dep = { id: 'dep1', project_id: 'p1', kind: 'configuration', state: 'awaiting_approval', dry_run: false, apply_mode: 'merge',
+      created_by: 'local-user', approved_by: null, created_at: '', updated_at: '', firmware_image_id: null, window_start: null,
+      window_end: null, approved_at: null, targets: [{ device_id: 'd1', position: 0, config_version_id: null, backup_version_id: null,
+        state: 'previewed', diff: '', message: '' }], events: [] };
+    mockApi({ '/policy': pol, '/deployments/dep1': dep, '/projects/p1/devices': [device({ environment: 'lab', driver_id: 'ssh.aruba.aoscx' })] });
+    renderAt('/plans/dep1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve and run…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve and run' });
+    expect(within(dialog).getByText('A real device will be changed')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Approve and run' })).toBeDisabled();
+    expect(within(dialog).getByText('Turn the safety switch on first (above).')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Turn real-device changes on…' })).toBeInTheDocument();
   });
 
   it('firmware page lists images with integrity status', async () => {
@@ -510,21 +528,24 @@ describe('staging plan', () => {
     ...extra,
   });
 
-  it('shows every step and approves them with one action', async () => {
+  it('shows every step and approves and runs them with one action', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const calls = mockApi({
       '/staging-plans/sp1': { staging_id: 'sp1', steps: [step(1, 'awaiting_approval'), step(2, 'awaiting_approval')] },
       '/staging-plans/sp1/approve': { staging_id: 'sp1', steps: [step(1, 'ready'), step(2, 'ready')] },
+      '/staging-plans/sp1/execute': { staging_id: 'sp1', steps: [step(1, 'ready'), step(2, 'ready')] },
     });
     renderAt('/plans/staging/sp1');
     expect(await screen.findByText(/Step 1 · Complete file: the device fetches it/)).toBeInTheDocument();
     expect(screen.getByText(/preview deferred/)).toBeInTheDocument();
-    // D-121: the same approval dialog everywhere; engineers approve here without running.
-    await userEvent.click(screen.getByRole('button', { name: 'Approve all steps…' }));
+    // D-141: the same one press as in Stage a system; no separate Approve here.
+    expect(screen.queryByRole('button', { name: 'Approve…' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve and run…' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
-    await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/staging-plans/sp1/approve'
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve and run' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/staging-plans/sp1/execute')
       && c.init?.method === 'POST')).toBe(true));
+    expect(calls.some((c) => c.url === '/api/staging-plans/sp1/approve' && c.init?.method === 'POST')).toBe(true);
   });
 
   it('says why the site step did not run', async () => {
@@ -1227,6 +1248,7 @@ describe('Nokia modem: first access over the console (D-112)', () => {
     renderAt('/console?device=m1');
     expect(await screen.findByText(/The modem's administrator is 'admin'/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run first access…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run first access…' })).toHaveAccessibleDescription('Do what “Before you run” says above first.');
   });
 
   it('the wizard stages the modem: its first access, then its file over the console by a plan (D-116)', async () => {
@@ -1427,7 +1449,7 @@ describe('the modem and the BBU: files by zone and system (D-114)', () => {
     await userEvent.upload(files()[0] as HTMLInputElement,
       new File(['configure\n  system\n    name "LTEmodemABCB007"\n  exit\n'], 'LTEModemz41.txt'));
     await vi.waitFor(() => expect(within(dialog).getByLabelText('Zone of this file')).toHaveValue('41'));
-    expect(within(dialog).getByLabelText('System of this file')).toHaveValue('B007');
+    expect(within(dialog).getByLabelText('B number of this file')).toHaveValue('B007');
     expect(within(dialog).getByText('Read from its name.')).toBeInTheDocument();
     expect(within(dialog).getByText('Read from the file (its name does not say).')).toBeInTheDocument();
     // A second file whose name and text disagree is pointed out.
@@ -1450,7 +1472,7 @@ describe('the modem and the BBU: files by zone and system (D-114)', () => {
     await userEvent.type(within(dialog).getByLabelText('Zone of this file'), '45');
     await userEvent.upload(dialog.querySelectorAll('input[type="file"]')[0] as HTMLInputElement,
       new File(['<raml/>'], 'Full_Configuration_scf_MRBTS-7_eNB1-ABCB-007-Z041_20260101-1200.xml'));
-    await vi.waitFor(() => expect(within(dialog).getByLabelText('System of this file')).toHaveValue('B007'));
+    await vi.waitFor(() => expect(within(dialog).getByLabelText('B number of this file')).toHaveValue('B007'));
     expect(within(dialog).getByLabelText('Zone of this file')).toHaveValue('45');
   });
 
@@ -1461,7 +1483,7 @@ describe('the modem and the BBU: files by zone and system (D-114)', () => {
       '/settings/pci-mapping/B007': { system: 'B007', pcis: [12, 13] } });
     renderAt('/settings?tab=templates');
     expect(await screen.findByText('3 systems')).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Look up a system'), 'b7');
+    await userEvent.type(screen.getByLabelText('Look up a B number'), 'b7');
     expect(await screen.findByText('B007: 12, 13')).toBeInTheDocument();
     const input = document.querySelector('input[type="file"][accept=".xlsx,.csv,text/csv"]') as HTMLInputElement;
     await userEvent.upload(input, new File(['x'], 'pci.xlsx'));

@@ -13,6 +13,7 @@ import type { Device, OperationResult } from '../../types/api';
 import { addressTakenBy, canMoveAside, CONSOLE_DONE, type Role } from './roles';
 import { Notice } from '../../components/Notice';
 import { paths } from '../../paths';
+import { ReasonButton } from '../../components/ReasonButton';
 
 
 /** Why a device cannot be tested yet: its console work comes first (a real device only: it
@@ -91,10 +92,10 @@ export function BenchStep({ roles }: { roles: { role: Role; device: Device }[] }
           tick “I am staging alone”. The rule is off for that approval only.</Hint>
       )}
       <Card padding={0}>
-        <Group justify="space-between" p="md" pb="xs" wrap="wrap">
+        <Group align="flex-start" justify="space-between" p="md" pb="xs" wrap="wrap">
           <Title order={2}>Does each device answer?</Title>
-          <Button size="sm" leftSection={<IconPlugConnected size={16} />} disabled={ready.length === 0 || test.isPending}
-            loading={testAll.isPending} onClick={() => testAll.mutate(undefined)}>Test all ({ready.length})</Button>
+          <ReasonButton reason={ready.length === 0 ? 'No device can be tested yet: each waits for its console setup or its login (below).' : null} size="sm" leftSection={<IconPlugConnected size={16} />} disabled={ready.length === 0 || test.isPending}
+            loading={testAll.isPending} onClick={() => testAll.mutate(undefined)}>Test all ({ready.length})</ReasonButton>
         </Group>
         <Table.ScrollContainer minWidth={640}>
           <Table verticalSpacing="sm" horizontalSpacing="md" aria-label="Test connection per device">

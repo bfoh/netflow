@@ -282,8 +282,8 @@ def render(template: str, zone: int, system: SystemRef | None = None,
 
 
 _MISSING = {
-    SYS: "This template needs the system (e.g. B007): set it in Stage a system, step 1",
-    SYS3: "This template needs the system (e.g. B007): set it in Stage a system, step 1",
+    SYS: "This template needs the B number (e.g. B007): set it in Stage a system, step 1",
+    SYS3: "This template needs the B number (e.g. B007): set it in Stage a system, step 1",
     "${pci": "This template needs the cells' PCIs: import the PCI table in Settings → "
              "Templates, with this system in it",
     SECRET: "This file sets the modem's admin password: choose the modem's login first",

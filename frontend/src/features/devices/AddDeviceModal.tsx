@@ -3,12 +3,13 @@ import { IconFlask } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import { DialogError } from '../../components/ConfirmDialog';
-import { useAction, useDeviceModels, useDrivers } from '../../hooks/queries';
+import { useAction, useDeviceModels, useDrivers, useLoginDefaults, useProjectDevices } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { DeviceInput } from '../../types/api';
 import { driverLabel } from '../../services/labels';
 import { addressProblem } from '../../services/validation';
-import { ROLES } from '../stage/roles';
+import { ROLES, roleDefaults, roleName } from '../stage/roles';
+import { placeOf } from '../stage/wizardMemory';
 import { Notice } from '../../components/Notice';
 import { Hint } from '../../components/Hint';
 import { ReasonButton } from '../../components/ReasonButton';
@@ -27,7 +28,15 @@ export function AddDeviceModal({ projectId, opened, onClose }:
   const models = useDeviceModels();
   const drivers = useDrivers();
   const [modelId, setModelId] = useState<string | null>(null);
-  const [kind, setKind] = useState<'simulated' | 'real'>('simulated');
+  // Like Stage a system (D-141): the kind of devices the system already has, else the kind its
+  // wizard was last used with, else real devices on the bench.
+  const existing = useProjectDevices(projectId);
+  const defaultKind: 'simulated' | 'real' = existing.data?.length
+    ? (existing.data.some((d) => d.environment !== 'simulated') ? 'real' : 'simulated')
+    : placeOf(projectId)?.mode ?? 'real';
+  const [chosenKind, setKind] = useState<'simulated' | 'real' | null>(null);
+  const kind = chosenKind ?? defaultKind;
+  const loginDefaults = useLoginDefaults();
   const [credentialRef, setCredentialRef] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const create = useAction((body: Parameters<typeof api.createDevice>[1]) => api.createDevice(projectId, body), 'Device added', { errorInDialog: true });
@@ -44,6 +53,24 @@ export function AddDeviceModal({ projectId, opened, onClose }:
   // How it connects follows its driver; a person can still change it.
   const protocol = form.management_protocol || protocolOf(driver?.transport);
   const example = ROLES.find((r) => r.model === model?.model)?.address;
+  // A model Stage a system stages gets the same roles, address and default login as there (D-141).
+  const teamRoles = ROLES.filter((r) => r.model === model?.model);
+  const chooseRole = (title: string | null, m = model, k = kind) => {
+    const role = ROLES.find((r) => r.title === title && r.model === m?.model);
+    setForm((f) => ({ ...f, role: title ?? '',
+      management_address: f.management_address || role?.address || '',
+      management_protocol: f.management_protocol || (role?.protocol ?? '') }));
+    const login = role && k === 'real' ? roleDefaults(role, loginDefaults.data).login : null;
+    if (login) setCredentialRef((c) => c ?? login);
+  };
+  const chooseModel = (id: string | null) => {
+    setModelId(id);
+    const m = models.data?.find((x) => x.model_id === id);
+    const roles = ROLES.filter((r) => r.model === m?.model);
+    const taken = new Set((existing.data ?? []).map((d) => d.role));
+    const free = roles.find((r) => !taken.has(r.title)) ?? roles[0];
+    if (free) chooseRole(free.title, m);
+  };
   const addressError = form.management_address.trim() ? addressProblem(form.management_address) : null;
   const reason = !model ? 'Choose the device model.'
     : !driverId ? `UNDM cannot reach a real ${model.model} yet: choose Simulated device.`
@@ -60,7 +87,7 @@ export function AddDeviceModal({ projectId, opened, onClose }:
       category: model.category, os_family: model.os_family, driver_id: driverId,
       environment: kind === 'simulated' ? 'simulated' : 'lab',
       credential_ref_id: kind === 'real' ? credentialRef : null,
-    }, { onSuccess: () => { setForm(empty); setModelId(null); setCredentialRef(null); onClose(); } });
+    }, { onSuccess: () => { setForm(empty); setModelId(null); setCredentialRef(null); setKind(null); onClose(); } });
   };
 
   return (
@@ -69,9 +96,12 @@ export function AddDeviceModal({ projectId, opened, onClose }:
         <Select
           label="Device model" required searchable placeholder="Choose the model"
           data={(models.data ?? []).map((m) => ({ value: m.model_id, label: `${m.manufacturer} ${m.model} (${m.category.replaceAll('_', ' ')})` }))}
-          value={modelId} onChange={setModelId}
+          value={modelId} onChange={chooseModel}
         />
-        <SegmentedControl value={kind} onChange={(v) => setKind(v as 'simulated' | 'real')} data={[
+        <SegmentedControl value={kind} onChange={(v) => {
+          setKind(v as 'simulated' | 'real');
+          if (v === 'real' && form.role) chooseRole(form.role, model, 'real');
+        }} data={[
           { value: 'simulated', label: 'Simulated device' }, { value: 'real', label: 'Real device on the bench' }]}
           aria-label="Simulated or real device" />
         {model && kind === 'simulated' && (
@@ -89,7 +119,11 @@ export function AddDeviceModal({ projectId, opened, onClose }:
         )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <TextInput label="Device name" required value={form.name} onChange={set('name')} />
-          <TextInput label="Role" placeholder="e.g. LTE switch" value={form.role} onChange={set('role')} />
+          {teamRoles.length > 0
+            ? <Select label="Role" data={teamRoles.map((r) => ({ value: r.title, label: roleName(r) }))}
+              value={teamRoles.some((r) => r.title === form.role) ? form.role : null} onChange={(v) => chooseRole(v)}
+              description="As in Stage a system: its file, steps and default login follow it." />
+            : <TextInput label="Role" placeholder="e.g. LTE switch" value={form.role} onChange={set('role')} />}
           <TextInput label="Address" description={consoleOnly
             ? 'Reached over its console cable: no address needed. After staging, its network address is set on the In the network tab.'
             : 'The address UNDM reaches it at (factory address for a new unit)'}
@@ -105,7 +139,7 @@ export function AddDeviceModal({ projectId, opened, onClose }:
         </SimpleGrid>
         <Textarea label="Notes" autosize minRows={2} value={form.notes} onChange={set('notes')} />
         <DialogError error={create.error} />
-        <Group justify="flex-end">
+        <Group align="flex-start" justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
           <ReasonButton onClick={submit} loading={create.isPending} disabled={!!reason} reason={reason}>Add device</ReasonButton>
         </Group>

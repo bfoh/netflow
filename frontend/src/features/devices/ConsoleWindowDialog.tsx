@@ -12,6 +12,7 @@ import { api } from '../../services/api';
 import type { Device } from '../../types/api';
 import { CONSOLE_SPEEDS } from './consoleSpeeds';
 import { portOff } from '../stage/roles';
+import { ReasonButton } from '../../components/ReasonButton';
 
 /**
  * A console window on this PC for any real device (D-126): PuTTY, else pySerial's terminal,
@@ -59,10 +60,10 @@ function ConsoleForm({ device, port, speed, source, onClose }: {
           : 'UNDM has no documented speed for this model: choose the one it uses.'} />
       <Hint>8 data bits, no parity, 1 stop bit, no flow control. The window closes the port when you close it.</Hint>
       <DialogError error={open.error} />
-      <Group justify="flex-end">
+      <Group align="flex-start" justify="flex-end">
         <Button variant="default" onClick={onClose}>Cancel</Button>
-        <Button leftSection={<IconTerminal size={16} />} disabled={!chosenPort || !chosenSpeed} loading={open.isPending}
-          onClick={() => open.mutate(undefined, { onSuccess: onClose })}>Open console window</Button>
+        <ReasonButton reason={!chosenPort ? 'Choose the serial port first.' : 'Choose its speed first.'} leftSection={<IconTerminal size={16} />} disabled={!chosenPort || !chosenSpeed} loading={open.isPending}
+          onClick={() => open.mutate(undefined, { onSuccess: onClose })}>Open console window</ReasonButton>
       </Group>
     </Stack>
   );

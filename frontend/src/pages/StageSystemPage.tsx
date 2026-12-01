@@ -28,6 +28,7 @@ import type { Device } from '../types/api';
 import { Hint } from '../components/Hint';
 import { Notice } from '../components/Notice';
 import { paths } from '../paths';
+import { ReasonButton } from '../components/ReasonButton';
 
 const STEPS = ['System and devices', 'Files and firmware', 'Bench check', 'Run', 'Report'];
 
@@ -44,8 +45,8 @@ function ChooseSystem() {
         <Stack gap="xs">
           <TextInput label="System name" placeholder="e.g. site 12 staging" value={name} onChange={(e) => setName(e.currentTarget.value)} />
           <DialogError error={create.error} />
-          <Group><Button leftSection={<IconPlus size={16} />} disabled={!name.trim()} loading={create.isPending}
-            onClick={() => create.mutate(undefined, { onSuccess: (p) => void navigate(paths.stage(p.id)) })}>Create and continue</Button></Group>
+          <Group align="flex-start"><ReasonButton reason="Give the name first." leftSection={<IconPlus size={16} />} disabled={!name.trim()} loading={create.isPending}
+            onClick={() => create.mutate(undefined, { onSuccess: (p) => void navigate(paths.stage(p.id)) })}>Create and continue</ReasonButton></Group>
         </Stack>
       </Card>
       <Card withBorder>

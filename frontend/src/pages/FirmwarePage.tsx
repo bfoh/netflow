@@ -131,10 +131,10 @@ function ImageTable({ images }: { images: FirmwareImage[] }) {
           'Checksum' next to the download). UNDM computes the same checksum of the stored file and compares; MD5 is not accepted.</Text>
         <TextInput label="Vendor checksum" value={checksum} onChange={(e) => setChecksum(e.currentTarget.value)} ff="monospace" />
         <DialogError error={verify.error} />
-        <Group justify="flex-end">
+        <Group align="flex-start" justify="flex-end">
           <Button variant="default" onClick={() => setChecking(null)}>Cancel</Button>
-          <Button disabled={!checksum.trim()} loading={verify.isPending}
-            onClick={() => verify.mutate(undefined, { onSuccess: () => { setChecking(null); setChecksum(''); } })}>Verify</Button>
+          <ReasonButton reason="Paste the vendor checksum first." disabled={!checksum.trim()} loading={verify.isPending}
+            onClick={() => verify.mutate(undefined, { onSuccess: () => { setChecking(null); setChecksum(''); } })}>Verify</ReasonButton>
         </Group>
       </Stack>
     </Modal>
@@ -149,12 +149,12 @@ function ImageTable({ images }: { images: FirmwareImage[] }) {
           placeholder="e.g. taken from our approved software store" autosize minRows={2} maxLength={500}
           value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
         <DialogError error={approveUnverified.error} />
-        <Group justify="flex-end">
+        <Group align="flex-start" justify="flex-end">
           <Button variant="default" onClick={() => setOverriding(null)}>Cancel</Button>
-          <Button color="orange" disabled={reasonText.length < 10} loading={approveUnverified.isPending}
+          <ReasonButton reason="Write the reason first (at least 10 characters)." color="orange" disabled={reasonText.length < 10} loading={approveUnverified.isPending}
             onClick={() => approveUnverified.mutate(undefined, { onSuccess: () => { setOverriding(null); setReason(''); } })}>
             Approve without checksum
-          </Button>
+          </ReasonButton>
         </Group>
       </Stack>
     </Modal>
@@ -272,9 +272,9 @@ function Planner({ images }: { images: FirmwareImage[] }) {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
-          <Group mt="md">
-            <Button variant="default" disabled={!imageId || sel.length === 0} loading={check.isPending}
-              onClick={() => check.mutate(undefined, { onSuccess: setResults })}>Check compatibility (offline)</Button>
+          <Group align="flex-start" mt="md">
+            <ReasonButton reason={!imageId ? 'Choose the approved image first.' : 'Choose at least one device first.'} variant="default" disabled={!imageId || sel.length === 0} loading={check.isPending}
+              onClick={() => check.mutate(undefined, { onSuccess: setResults })}>Check compatibility (offline)</ReasonButton>
             <Switch label="Dry run (read versions only, no approval)" checked={dryRun} onChange={(e) => setDryRun(e.currentTarget.checked)} />
             <Checkbox label="Install the approved version even on devices that run a newer one (downgrade)"
               description="For a system that requires an older approved release, e.g. new units shipping with a newer one."
@@ -282,8 +282,8 @@ function Planner({ images }: { images: FirmwareImage[] }) {
             <Checkbox label="Also write the approved version into the backup slot"
               description="After the device runs it from primary (it keeps booting from primary). Devices already on the version get only their secondary written."
               checked={alsoSecondary} onChange={(e) => setAlsoSecondary(e.currentTarget.checked)} />
-            <Button disabled={!allOk} loading={create.isPending}
-              onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>Create upgrade plan</Button>
+            <ReasonButton reason={!results ? 'Check compatibility first.' : results.length !== sel.length ? 'Check compatibility again: the devices chosen changed.' : 'Every chosen device must be compatible.'} disabled={!allOk} loading={create.isPending}
+              onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>Create upgrade plan</ReasonButton>
           </Group>
           {!dryRun && <Box mt="xs"><SafetyHint firmware real={(devices.data ?? []).some((d) => sel.includes(d.id) && d.environment !== 'simulated')} /></Box>}
           {!allOk && <Text size="xs" c="dimmed" mt="xs">{!imageId ? 'Choose an approved image.' : sel.length === 0 ? 'Tick the devices to upgrade.'

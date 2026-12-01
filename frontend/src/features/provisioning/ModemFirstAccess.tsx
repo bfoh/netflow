@@ -16,6 +16,7 @@ import { api } from '../../services/api';
 import { downloadText } from '../../services/format';
 import type { BootstrapResult, Device } from '../../types/api';
 import { paths } from '../../paths';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const BAUD = ['9600', '19200', '38400', '57600', '115200'];
 /** What the run is doing, in words (stages of sros_sar.first_access). */
@@ -121,9 +122,9 @@ export function ModemFirstAccess({ device, simulated, back }: {
             program can use a COM port. A factory modem uses 115200, 8 data bits, no parity, 1 stop bit.
           </Text>
         )}
-        <Group mt="md">
-          <Button leftSection={<IconTerminal2 size={16} />} disabled={!serialPort || !!blocked || !!before || !device.credential_ref_id}
-            onClick={() => { setConfirm(''); open(); }}>Run first access…</Button>
+        <Group align="flex-start" mt="md">
+          <ReasonButton reason={!serialPort ? 'Choose the serial port first.' : blocked ? 'Real-device changes are off: turn them on first.' : before ? 'Do what “Before you run” says above first.' : 'Choose its login first (above).'} leftSection={<IconTerminal2 size={16} />} disabled={!serialPort || !!blocked || !!before || !device.credential_ref_id}
+            onClick={() => { setConfirm(''); open(); }}>Run first access…</ReasonButton>
           <SafetyHint real={!simulated} />
         </Group>
       </Card>
@@ -181,10 +182,10 @@ export function ModemFirstAccess({ device, simulated, back }: {
             </Notice>
           )}
           <DialogError error={run.error} />
-          <Group justify="flex-end">
+          <Group align="flex-start" justify="flex-end">
             <Button variant="default" onClick={close}>Cancel</Button>
-            <Button color="orange" disabled={confirm.trim() !== device.name} loading={run.isPending}
-              onClick={() => run.mutate(undefined, { onSuccess: (r) => { setResult(r); close(); } })}>Run first access</Button>
+            <ReasonButton reason={`Type ${device.name} first.`} color="orange" disabled={confirm.trim() !== device.name} loading={run.isPending}
+              onClick={() => run.mutate(undefined, { onSuccess: (r) => { setResult(r); close(); } })}>Run first access</ReasonButton>
           </Group>
         </Stack>
       </Modal>

@@ -10,6 +10,7 @@ import { Tag } from '../../components/Badges';
 import { useAction } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { Device, FileAddressCandidate, FileAddresses } from '../../types/api';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const keyOf = (a: FileAddressCandidate) => `${a.address}|${a.version_id}|${a.line}`;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -79,13 +80,13 @@ function Choose({ device, data, onClose }: { device: Device; data: FileAddresses
       )}
       <DialogError error={save.error} />
       <Group justify="space-between">
-        <Button variant="subtle" color="red" disabled={!device.network_address} loading={save.isPending && !save.variables?.address}
-          onClick={() => save.mutate({ address: null }, { onSuccess: onClose })}>Clear it</Button>
-        <Group>
+        {device.network_address ? <Button variant="subtle" color="red" loading={save.isPending && !save.variables?.address}
+          onClick={() => save.mutate({ address: null }, { onSuccess: onClose })}>Clear it</Button> : <span />}
+        <Group align="flex-start">
           <Button variant="default" onClick={onClose} data-autofocus>Cancel</Button>
-          <Button disabled={!address || (!!typed.trim() && !IPV4.test(typed.trim()))} loading={save.isPending && !!save.variables?.address}
+          <ReasonButton reason={!address ? 'Choose an address from its file, or type one.' : 'Type an IPv4 address, e.g. 198.51.100.10.'} disabled={!address || (!!typed.trim() && !IPV4.test(typed.trim()))} loading={save.isPending && !!save.variables?.address}
             onClick={() => save.mutate(typed.trim() || !chosen ? { address } : { address: chosen.address, file: chosen.file, line: chosen.line },
-              { onSuccess: onClose })}>Use {address || 'this address'}</Button>
+              { onSuccess: onClose })}>Use {address || 'this address'}</ReasonButton>
         </Group>
       </Group>
     </>

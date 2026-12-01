@@ -110,6 +110,20 @@ describe('device menu, tree and watch (D-099)', () => {
     await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-sw-a' }));
     expect(await screen.findByText('Restart…')).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Console setup', hidden: true })).toBeInTheDocument();  // also a sidebar link
+    // D-141: one way for each task: a model Stage a system stages does its console setup there.
+    expect(screen.getByRole('menuitem', { name: 'Console setup', hidden: true })).toHaveAttribute('href', '/stage/p1?step=2&console=sw');
+    expect(screen.getByRole('menuitem', { name: 'Ping and traceroute…', hidden: true })).toBeInTheDocument();
+  });
+
+  it('a device Stage a system does not stage keeps the console tool and New plan (D-141)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const other = device({ id: 'cx', name: 'lab-cx', model: '6300M', driver_id: 'mock.aruba.aoscx' });
+    mockApi({ '/projects/p1': project, '/projects/p1/devices': [other] });
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-cx' }));
+    expect(await screen.findByRole('menuitem', { name: 'Make a plan…', hidden: true })).toBeInTheDocument();
+    expect(screen.queryByText('Make its plan in Stage a system…')).not.toBeInTheDocument();
   });
 
   it('a restart is made as a plan and opens the plan page', async () => {

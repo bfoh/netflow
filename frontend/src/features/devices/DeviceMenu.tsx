@@ -2,7 +2,7 @@ import { ActionIcon, Button, FileInput, Group, Menu, Modal, Stack, Table, Text }
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconActivity, IconCertificate, IconClipboard, IconDots, IconExternalLink, IconFileText, IconInfoCircle, IconListSearch, IconPlugConnected,
-  IconPower, IconRocket, IconRoute, IconTerminal, IconTerminal2, IconTrash, IconWaveSine, IconWorld, IconEdit } from '@tabler/icons-react';
+  IconPower, IconRocket, IconTerminal, IconTerminal2, IconTrash, IconWaveSine, IconWorld, IconEdit } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
@@ -18,6 +18,9 @@ import { paths } from '../../paths';
 import { connectionOf, waysOf } from './connection';
 import { ConsoleWindowDialog } from './ConsoleWindowDialog';
 import { ServicesDialog } from './ServicesDialog';
+import { ROLES } from '../stage/roles';
+import { ReasonMenuItem } from '../../components/ReasonMenuItem';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const can = (d: Device, c: string) => d.capabilities.includes(c);
 
@@ -56,6 +59,9 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   // Its own driver reaches it over its console only (the modem): console setup, a terminal on its console
   // port (D-118); in the network it may also answer over SSH at its network address.
   const consoleOnly = can(device, 'supports_serial_console') && !can(device, 'supports_ssh');
+  // A model Stage a system stages: its console setup and its plan are made there, one way
+  // for each task (D-141). Other devices keep the console tool and New plan.
+  const staged = ROLES.some((r) => r.model === device.model);
   const hasSsh = ways.some((w) => w.capabilities.includes('supports_ssh'));
   const [consoleOpen, consoleWindow] = useDisclosure();
   const [servicesOpen, servicesWindow] = useDisclosure();
@@ -105,22 +111,25 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
           {can(device, 'supports_service_discovery') && <Menu.Item leftSection={<IconListSearch size={14} />} onClick={servicesWindow.open}>
             Find its management services…</Menu.Item>}
           {ways.length > 0 && <Menu.Item leftSection={<IconActivity size={14} />} onClick={waitUntilAnswers}>Wait until it answers</Menu.Item>}
-          <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping…</Menu.Item>
-          <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconRoute size={14} />}>Traceroute…</Menu.Item>
+          <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping and traceroute…</Menu.Item>
           <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => runOp('backup_configuration')}>Back up now</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'files')} leftSection={<IconFileText size={14} />}>Files and compare</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'log')} leftSection={<IconActivity size={14} />}>Device log</Menu.Item>
           <Menu.Label>Changes the device (approved plan)</Menu.Label>
           {can(device, 'supports_restart') && <Menu.Item leftSection={<IconPower size={14} />} onClick={restart.open}>Restart…</Menu.Item>}
           {can(device, 'supports_license_file') && <Menu.Item leftSection={<IconCertificate size={14} />} onClick={license.open}>Load license…</Menu.Item>}
-          {(device.driver_id.includes('aos_switch') || consoleOnly) && <Menu.Item component={Link} to={paths.console(device.id)}
+          {(device.driver_id.includes('aos_switch') || consoleOnly) && <Menu.Item component={Link}
+            to={staged ? paths.stage(device.project_id, 2, { console: device.id }) : paths.console(device.id)}
             leftSection={<IconTerminal2 size={14} />}>Console setup</Menu.Item>}
-          <Menu.Item leftSection={<IconRocket size={14} />}
-            onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id }))}>Make a plan…</Menu.Item>
+          {staged
+            ? <Menu.Item component={Link} to={paths.stageCard(device.project_id, device.id)} leftSection={<IconRocket size={14} />}>
+              Make its plan in Stage a system…</Menu.Item>
+            : <Menu.Item leftSection={<IconRocket size={14} />}
+              onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id }))}>Make a plan…</Menu.Item>}
           {onEdit && <><Menu.Divider />
-            <Menu.Item leftSection={<IconEdit size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onEdit}>Edit device…</Menu.Item></>}
+            <ReasonMenuItem reason="A plan is changing it now." leftSection={<IconEdit size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onEdit}>Edit device…</ReasonMenuItem></>}
           {onDelete && <><Menu.Divider />
-            <Menu.Item color="red" leftSection={<IconTrash size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onDelete}>Delete…</Menu.Item></>}
+            <ReasonMenuItem reason="A plan is changing it now." color="red" leftSection={<IconTrash size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onDelete}>Delete…</ReasonMenuItem></>}
         </Menu.Dropdown>
       </Menu>
 
@@ -140,11 +149,11 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
           {real && <Notice kind="caution" compact>Experimental: this way of loading a license has not been run on a FortiGate yet. Afterwards,
             check the license status on its web page (System → FortiGuard).</Notice>}
           <DialogError error={makeLicense.error} />
-          <Group justify="flex-end">
+          <Group align="flex-start" justify="flex-end">
             <Button variant="default" onClick={license.close} data-autofocus>Cancel</Button>
-            <Button disabled={!licenseFile} loading={makeLicense.isPending} leftSection={<IconCertificate size={16} />}
+            <ReasonButton reason="Choose the license file first." disabled={!licenseFile} loading={makeLicense.isPending} leftSection={<IconCertificate size={16} />}
               onClick={() => makeLicense.mutate(undefined, { onSuccess: (p) => { license.close(); setLicenseFile(null); void navigate(paths.plan(p.id)); } })}>
-              Make the license plan</Button>
+              Make the license plan</ReasonButton>
           </Group>
         </Stack>
       </Modal>

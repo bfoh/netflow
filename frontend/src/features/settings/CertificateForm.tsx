@@ -2,6 +2,7 @@ import { Button, Group, SimpleGrid, Stack, TextInput } from '@mantine/core';
 import { useState } from 'react';
 
 import type { CertificateSubject } from '../../types/api';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const EMPTY_SUBJECT: CertificateSubject = {
   common_name: '', org_unit: '', org_name: '', locality: '', state: '', country: '',
@@ -30,9 +31,9 @@ export function CertificateForm({ value, onSave, saving, saveLabel = 'Save certi
         {field('profile_name', 'Identity profile name')}
         {field('certificate_name', 'Certificate name')}
       </SimpleGrid>
-      <Group justify="space-between">
-        <Button variant="subtle" color="red" disabled={!value} loading={saving} onClick={() => onSave(null)}>{removeLabel}</Button>
-        <Button loading={saving} disabled={!form.common_name.trim()} onClick={() => onSave(form)}>{saveLabel}</Button>
+      <Group align="flex-start" justify="space-between">
+        {value ? <Button variant="subtle" color="red" loading={saving} onClick={() => onSave(null)}>{removeLabel}</Button> : <span />}
+        <ReasonButton reason="Give the common name first." loading={saving} disabled={!form.common_name.trim()} onClick={() => onSave(form)}>{saveLabel}</ReasonButton>
       </Group>
     </Stack>
   );

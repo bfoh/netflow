@@ -61,9 +61,30 @@ describe('add device', () => {
     await choose('Aruba 2930F (switch)');
     await userEvent.click(within(dialog).getByText('Real device on the bench'));
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Device name/ }), 'abc-sw-a');
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: /Address/ }));
     expect(add()).toBeDisabled();
     expect(add()).toHaveAccessibleDescription('Type its address: UNDM reaches it there.');
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Address/ }), '192.0.2.10');
     expect(add()).toBeEnabled();
+  });
+
+  it('a team model gets the role, address and kind Stage a system would give it (D-141)', async () => {
+    const { userEvent, dialog, add, choose, calls } = await open();
+    // A new system adds real devices, as Stage a system does, unless told otherwise.
+    expect(within(dialog).getByRole('radio', { name: 'Real device on the bench' })).toBeChecked();
+    await choose('Aruba 2930F (switch)');
+    const role = within(dialog).getByRole('combobox', { name: 'Role' });
+    expect(role).toHaveValue('BH-DMZ switch · Aruba 2930F (OOBM port 2)');
+    await userEvent.click(role);
+    expect(await screen.findByRole('option', { name: 'LTE switch · Aruba 2930F (OOBM port 3)', hidden: true })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    const address = (within(dialog).getByRole('textbox', { name: /Address/ }) as HTMLInputElement).value;
+    expect(address).toBe('192.168.1.1');  // the role's bench address
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Device name/ }), 'abc-BhDmz-1');
+    await userEvent.click(add());
+    await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/projects/p1/devices' && c.init?.method === 'POST')).toBe(true));
+    const body = JSON.parse(String(calls.find((c) => c.url === '/api/projects/p1/devices' && c.init?.method === 'POST')?.init?.body));
+    expect(body).toMatchObject({ role: 'Aruba 2930F (OOBM port 2)', environment: 'lab', driver_id: 'ssh.aruba.aos_switch',
+      management_address: address });
   });
 });

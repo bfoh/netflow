@@ -13,6 +13,7 @@ import { useConfirm } from '../hooks/useConfirm';
 import { useAction, useAllDevices, useProjects } from '../hooks/queries';
 import { api } from '../services/api';
 import { paths } from '../paths';
+import { ReasonButton } from '../components/ReasonButton';
 
 export function ProjectsPage() {
   const projects = useProjects();
@@ -77,7 +78,7 @@ export function ProjectsPage() {
           <Textarea label="Description" autosize minRows={2} value={form.description}
             onChange={(e) => setForm({ ...form, description: e.currentTarget.value })} />
           <DialogError error={create.error} />
-          <Button onClick={submit} loading={create.isPending} disabled={!form.name.trim()}>Create system</Button>
+          <ReasonButton reason="Give the name first." onClick={submit} loading={create.isPending} disabled={!form.name.trim()}>Create system</ReasonButton>
         </Stack>
       </Modal>
     </>

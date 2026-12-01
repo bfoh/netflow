@@ -2435,3 +2435,36 @@ generating would have given the BH-DMZ switch the LTE switch's file.
 - Each card shows **Its file** (the template it uses, the latest file and where it came from) with
   **Generate from the team's template** and **Import a file…**; what is made or imported there is
   chosen for step 2. Step 2 still makes them all at once.
+
+### D-141 One way and one word: Approve and run everywhere, a reason on every disabled button (2026-12-01, v107)
+
+**Context.** Phase 2 of the workflow audit (D-139): the same task worked differently by page
+(Approve, then Run plan, then Confirm on a plan page; Approve all steps on the staging page; one
+press in the wizard), about forty buttons were grey without saying why, the B007 field was
+called "System" (the word for the set of devices), and a staged model had two ways to its
+console setup and its plan.
+
+**Decision.**
+- **One decision on every plan** (`features/plans/Decision.tsx`, `soloApproval.ts` `decisionFor`):
+  a plan waiting for approval has one button, **Approve and run…**, with the same dialog as the
+  wizard (what happens, the real devices named, the safety switch with its turn-on, the window,
+  who approves). Only when a second person approves a firmware plan is approving its own press
+  (**Approve…**) and **Run…** the next one. When the maker cannot approve at all (the rule is fixed
+  in the start-up file) the button is grey and says so. **Run** is blocked, with the reason, while
+  the safety switch it needs is off; the old Confirm never was.
+- **Every disabled button and menu item says why** (`ReasonButton`, new `ReasonMenuItem`): the
+  conventions rule `silentDisabled` is 0 (a button only busy with its own action is exempt). An
+  action with nothing to act on is hidden instead (Clear with no selection, Clear it with no
+  network address, Remove with no certificate).
+- **One word**: the B007 field is **B number** (Stage a system, Settings → Templates, the PCI
+  table, the backend messages); "Retrieve device information" → **Read information**; "Save
+  intent" → **Save the intended settings**; the status dot says "No address yet". The synonyms
+  rule now also refuses these old words. The wizard's file values use the shared login picker.
+- **One way per task**: for a model Stage a system stages, the device menu's **Console setup**
+  opens it in the wizard (step 3, returning there) and **Make its plan in Stage a system…** opens
+  its Run card; other models keep the console tool and New plan. **Ping and traceroute…** is one
+  item. **Add device** follows the system: real devices unless the system (or its wizard) is a
+  practice one; a team model gets a **Role** list with the team's names, and the role's bench
+  address and default login, as the wizard's Add it does.
+
+Phase 3 (next steps after each action, no developer talk) follows.

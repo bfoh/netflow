@@ -11,6 +11,7 @@ import { fmtDate } from '../../services/format';
 import type { Device, GuidedStepState } from '../../types/api';
 import { type Choice, planSteps } from './choices';
 import type { Role } from './roles';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const short = (sha: string | null) => (sha ? `${sha.slice(0, 12)}…` : '');
 /** What to write in a step's note: copied from the portal's screen (UNDM does not know its menus). */
@@ -96,10 +97,10 @@ export function GuidedRun({ role, device, choice }: { role: Role; device: Device
                 {what(s)}
                 {s.note_label && <Textarea label={s.note_label} description={NOTE_HELP[s.kind]} autosize minRows={1} maw={520}
                   value={notes[s.key] ?? ''} onChange={(e) => { const v = e.currentTarget.value; setNotes((n) => ({ ...n, [s.key]: v })); }} />}
-                <Group>
-                  <Button size="xs" loading={done.isPending} leftSection={s.kind === 'check' ? <IconPlugConnected size={14} /> : <IconCheck size={14} />}
+                <Group align="flex-start">
+                  <ReasonButton reason={s.kind === 'software' && !image ? 'Choose the image in step 2 first.' : s.kind === 'file' && !scf ? 'Choose the SCF file in step 2 first.' : 'Write at least 3 characters above first.'} size="xs" loading={done.isPending} leftSection={s.kind === 'check' ? <IconPlugConnected size={14} /> : <IconCheck size={14} />}
                     disabled={(s.kind === 'software' && !image) || (s.kind === 'file' && !scf) || (!!s.note_label && (notes[s.key] ?? '').trim().length < 3)}
-                    onClick={() => done.mutate(s.key)}>{s.kind === 'check' ? 'Check now' : 'Done'}</Button>
+                    onClick={() => done.mutate(s.key)}>{s.kind === 'check' ? 'Check now' : 'Done'}</ReasonButton>
                 </Group>
               </Stack>
             ) : null}

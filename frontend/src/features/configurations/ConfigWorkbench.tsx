@@ -112,13 +112,11 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
                   const blocked = !!report && (report.problems.length > 0 || !!report.blocked_reason);
                   return (
                     <Group gap="xs" mb="xs" wrap="nowrap" align="flex-start">
-                      <Button size="xs" leftSection={<IconRocket size={14} />} disabled={blocked}
+                      <ReasonButton reason="This file cannot be applied as it is (see above)." size="xs" leftSection={<IconRocket size={14} />} disabled={blocked}
                         onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id, version: shown.data!.id }))}>
                         Make a plan with this file…
-                      </Button>
-                      <Text size="xs" c="dimmed">{blocked
-                        ? 'This file cannot be applied as it is (see above).'
-                        : 'Opens a new plan with this file chosen. Nothing is sent to the device until the plan is checked, approved and run.'}</Text>
+                      </ReasonButton>
+                      {!blocked && <Text size="xs" c="dimmed">Opens a new plan with this file chosen. Nothing is sent to the device until the plan is checked, approved and run.</Text>}
                     </Group>
                   );
                 })()}

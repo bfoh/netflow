@@ -6,7 +6,7 @@ const LOOK: Record<string, { color: string; label: string }> = {
   answers: { color: 'var(--mantine-color-teal-6)', label: 'Answers on its management port' },
   no_answer: { color: 'var(--mantine-color-red-6)', label: 'No answer on its management port' },
   simulated: { color: 'var(--mantine-color-violet-4)', label: 'Simulated device' },
-  no_address: { color: 'var(--mantine-color-gray-5)', label: 'No management address' },
+  no_address: { color: 'var(--mantine-color-gray-5)', label: 'No address yet' },
 };
 
 /** A dot for the live reachability of a device (D-099); grey while not yet known. It says at which of its

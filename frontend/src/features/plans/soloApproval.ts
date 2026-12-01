@@ -44,3 +44,24 @@ export async function approveAlone<T>(approve: () => Promise<T>): Promise<T> {
   if (!outcome.ok) throw outcome.error;
   return outcome.value;
 }
+
+/** approve: only approve (a second person approves; the run is the next step); run: it is
+ *  approved, start it; both: approve and start after one confirmation (D-141). */
+export type DecisionMode = 'approve' | 'run' | 'both';
+
+export const DECISION_LABEL: Record<DecisionMode, string> = { approve: 'Approve', run: 'Run', both: 'Approve and run' };
+
+/**
+ * What one press does on a plan waiting for approval, the same on every page (D-141):
+ * approve and run, unless a second person approves a firmware plan (then approve only, and
+ * the run is a second press). `blocked` says why the person cannot approve at all.
+ */
+export function decisionFor(policy: Policy | undefined, who: { firmware: boolean; maker: string | undefined; actor: string }):
+  { mode: 'both' | 'approve'; blocked: string | null } {
+  if (!policy) return { mode: 'both', blocked: null };
+  if (needsSecondPerson(policy, who) && !soloOffered(policy, who)) {
+    return { mode: 'both', blocked: `A second person must approve its firmware step: you (${who.actor}) made this plan. Ask a colleague to approve it under their name.` };
+  }
+  const secondApproves = who.firmware && who.maker !== who.actor && policy.firmware_require_separate_approver !== false;
+  return { mode: secondApproves ? 'approve' : 'both', blocked: null };
+}

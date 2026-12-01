@@ -207,7 +207,7 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
         </Hint>
       )}
       <SafetyHint real={!dryRun && picked.some((d) => d.environment !== 'simulated')} />
-      <Group justify="flex-end">
+      <Group align="flex-start" justify="flex-end">
         <ReasonButton disabled={!!reason} loading={create.isPending} reason={reason}
           onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>
           Check and preview
@@ -271,7 +271,7 @@ function NewStagingPlan({ projectId }: { projectId: string }) {
             onMode={ignoreMode} loginAfter={null} onLoginAfter={() => undefined} />}
         </>}
         {device && versions.length === 0 && configs.data && <FileSource device={device} />}
-        <Group>
+        <Group align="flex-start">
           <ReasonButton disabled={!!stagingWhy} reason={stagingWhy} loading={create.isPending}
             onClick={() => create.mutate(undefined, { onSuccess: (p) => void navigate(paths.staging(p.staging_id)) })}>
             Create staging plan

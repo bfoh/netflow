@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 
 import { paths } from '../../paths';
 
-import { useAction, useConfig, useConfigs, useCredentialRefs, useDrivers, useFirmwareImages, useLoginDefaults } from '../../hooks/queries';
+import { useAction, useConfig, useConfigs, useDrivers, useFirmwareImages, useLoginDefaults } from '../../hooks/queries';
 import { api } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import type { Device, FirmwareImage, Project } from '../../types/api';
@@ -20,9 +20,9 @@ import { roleDefaults, type Role, roleName } from './roles';
 import { EmptyState } from '../../components/EmptyState';
 
 /** Choose one of the device's imported files, or import one; shows what UNDM found in it. */
-function FilePick({ device, label, description, value, onChange, secrets, onSecrets, logins, defaultSecret }: {
+function FilePick({ device, label, description, value, onChange, secrets, onSecrets, defaultSecret }: {
   device: Device; label: string; description: string; value: string | null; onChange: (id: string | null) => void;
-  secrets?: Record<string, string>; onSecrets?: (s: Record<string, string>, filled: boolean) => void; logins: { value: string; label: string }[];
+  secrets?: Record<string, string>; onSecrets?: (s: Record<string, string>, filled: boolean) => void;
   /** Login filled into the file's secret settings once (the tunnel key for all systems). */
   defaultSecret?: string | null;
 }) {
@@ -57,9 +57,9 @@ function FilePick({ device, label, description, value, onChange, secrets, onSecr
         </Text>
       )}
       {secrets && onSecrets && (report?.secret_slots ?? []).map((slot) => (
-        <Select key={slot.slot_id} w="100%" maw={420} clearable label={`Value for ${slot.setting}`}
-          description={secrets[slot.slot_id] ? 'Sent from Credential Manager; never shown or stored with the plan.' : 'Not chosen: the value written in the file is sent.'}
-          data={logins} value={secrets[slot.slot_id] ?? null}
+        <LoginSelect key={slot.slot_id} projectId={device.project_id} maw={420} label={`Value for ${slot.setting} (line ${slot.line})`}
+          description={secrets[slot.slot_id] ? 'Sent from the login chosen here; never shown or stored with the plan.' : 'Not chosen: the value written in the file is sent.'}
+          value={secrets[slot.slot_id] ?? null}
           onChange={(v) => { const next = { ...secrets }; if (v) next[slot.slot_id] = v; else delete next[slot.slot_id]; onSecrets(next, false); }} />
       ))}
     </Stack>
@@ -97,8 +97,6 @@ function LicensePick({ device, choice, onChange }: {
 function DeviceFiles({ role, device, choice, onChange }: { role: Role; device: Device; choice: Choice; onChange: (c: Choice) => void }) {
   const images = useFirmwareImages();
   const drivers = useDrivers();
-  const refs = useCredentialRefs(device.project_id);
-  const logins = (refs.data ?? []).map((r) => ({ value: r.id, label: r.name }));
   // Model names compared as the backend compares them: ignoring case and spaces at the ends.
   const fits = (i: FirmwareImage) => i.compatible_models.length === 0
     || i.compatible_models.some((m) => m.trim().toLowerCase() === device.model.trim().toLowerCase());
@@ -190,18 +188,18 @@ function DeviceFiles({ role, device, choice, onChange }: { role: Role; device: D
           }} />
         )}
         {role.steps.includes('base') && (
-          <FilePick device={device} label="Base file" description="The full backup restored first (complete file)." logins={logins}
+          <FilePick device={device} label="Base file" description="The full backup restored first (complete file)."
             value={choice.baseId} onChange={(v) => set({ baseId: v })} />
         )}
         {role.steps.includes('site') && (
-          <FilePick device={device} label="Site file" description="The script loaded after the base file (additions)." logins={logins}
+          <FilePick device={device} label="Site file" description="The script loaded after the base file (additions)."
             value={choice.siteId} onChange={(v) => set({ siteId: v })} secrets={choice.secrets}
             defaultSecret={real && !filled.includes('secrets') ? preset.tunnelKey : null}
             onSecrets={(s, byDefault) => set({ secrets: s, ...(byDefault ? { filled: [...filled, 'secrets'] } : {}) })} />
         )}
         {role.steps.includes('file') && (
           <FilePick device={device} label={role.fileWords ? 'Configuration file' : 'Team file'}
-            description={role.fileWords ?? 'The complete file this switch gets.'} logins={logins}
+            description={role.fileWords ?? 'The complete file this switch gets.'}
             value={choice.fileId} onChange={(v) => set({ fileId: v })} />
         )}
         {device.capabilities.includes('supports_license_file') && (

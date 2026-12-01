@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { normalizeIntent } from '../../services/intent';
 import type { Device, DeviceIntent } from '../../types/api';
 import { Notice } from '../../components/Notice';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const orNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
@@ -104,7 +105,7 @@ export function IntentEditor({ device }: { device: Device }) {
           </Table>
         </Table.ScrollContainer>
       </Card>
-      <Group><Button onClick={submit} loading={save.isPending} disabled={!intent.hostname.trim()}>Save intent</Button></Group>
+      <Group align="flex-start"><ReasonButton reason="Give the hostname first." onClick={submit} loading={save.isPending} disabled={!intent.hostname.trim()}>Save the intended settings</ReasonButton></Group>
     </Stack>
   );
 }

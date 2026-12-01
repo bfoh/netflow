@@ -9,6 +9,7 @@ import { useAction } from '../../hooks/queries';
 import { api, type SystemImport } from '../../services/api';
 import { Notice } from '../../components/Notice';
 import { paths } from '../../paths';
+import { ReasonButton } from '../../components/ReasonButton';
 
 /** Export a system to one .undm file (D-087): no passwords, files as written. */
 export function ExportSystemButton({ projectId }: { projectId: string }) {
@@ -120,10 +121,10 @@ export function ImportSystemButton() {
             <Text size="xs" c="dimmed">Everything in the file is checked first (each file against its checksum); if anything is
               wrong, nothing is created. Firmware images arrive unapproved.</Text>
             <DialogError error={run.error} />
-            <Group justify="flex-end">
+            <Group align="flex-start" justify="flex-end">
               <Button variant="default" onClick={reset} data-autofocus>Cancel</Button>
-              <Button leftSection={<IconFileImport size={16} />} disabled={!file} loading={run.isPending}
-                onClick={() => run.mutate(undefined, { onSuccess: setDone })}>Import</Button>
+              <ReasonButton reason="Choose the file first." leftSection={<IconFileImport size={16} />} disabled={!file} loading={run.isPending}
+                onClick={() => run.mutate(undefined, { onSuccess: setDone })}>Import</ReasonButton>
             </Group>
           </Stack>
         )}

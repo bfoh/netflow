@@ -120,7 +120,7 @@ function ImportTemplate({ role, label, onClose }: { role: TemplateRole; label: s
           <Group grow align="flex-start">
             <NumberInput label="Zone of this file" description={mine.zoneFrom ?? 'Read from its name or text when it has one (z041 → 41).'}
               min={1} max={128} value={zone} onChange={mine.setZone} />
-            {bySystem && <TextInput label="System of this file" description={mine.systemFrom ?? 'Read from its name or text when it has one (e.g. B007).'}
+            {bySystem && <TextInput label="B number of this file" description={mine.systemFrom ?? 'Read from its name or text when it has one (e.g. B007).'}
               value={system} onChange={(e) => mine.setSystem(e.currentTarget.value)} placeholder="e.g. B007" />}
           </Group>
           <Disagree items={mine.disagree} />
@@ -146,12 +146,12 @@ function ImportTemplate({ role, label, onClose }: { role: TemplateRole; label: s
             generated files then follow the template in these lines.</Text>
         </Notice>
       ) : <DialogError error={run.error} />}
-      <Group justify="flex-end">
+      <Group align="flex-start" justify="flex-end">
         <Button variant="default" onClick={onClose} data-autofocus>Cancel</Button>
         {differences && <Button variant="light" color="orange" loading={run.isPending}
           onClick={() => run.mutate(true, { onSuccess: setDone })}>Keep it anyway</Button>}
-        <Button disabled={!file} loading={run.isPending} leftSection={<IconFileImport size={16} />}
-          onClick={() => run.mutate(false, { onSuccess: setDone })}>Import</Button>
+        <ReasonButton reason="Choose the file first." disabled={!file} loading={run.isPending} leftSection={<IconFileImport size={16} />}
+          onClick={() => run.mutate(false, { onSuccess: setDone })}>Import</ReasonButton>
       </Group>
     </Stack>
   );
@@ -185,7 +185,7 @@ export function TemplatesCard() {
       </Hint>
       <FieldRow gap="sm" mt="xs">
         <NumberInput label="Download for zone" w={150} min={1} max={128} value={zone} onChange={setZone} />
-        <TextInput label="and system" w={130} value={sysText} onChange={(e) => setSysText(e.currentTarget.value)} placeholder="e.g. B007"
+        <TextInput label="and B number" w={130} value={sysText} onChange={(e) => setSysText(e.currentTarget.value)} placeholder="e.g. B007"
           error={sysText.trim() && !sys ? 'e.g. B007' : undefined} />
         <Beside><ReasonButton variant="default" leftSection={<IconDownload size={16} />} disabled={!z || byRole.size === 0}
           reason={byRole.size === 0 ? 'Import the team’s files first.' : !z ? 'Type a zone first.' : null}
@@ -212,11 +212,11 @@ export function TemplatesCard() {
                       : <Tag tone="neutral">not checked</Tag>}</Table.Td>
                   <Table.Td><Text size="xs" c="dimmed">{t ? `${fmtDate(t.created_at)} · ${t.created_by}` : ''}</Text></Table.Td>
                   <Table.Td>
-                    <Group gap={4} justify="flex-end" wrap="nowrap">
+                    <Group align="flex-start" gap={4} justify="flex-end" wrap="nowrap">
                       {t && secretRole(role) && <Text size="xs" c="dimmed">download from Stage a system</Text>}
-                      {t && !secretRole(role) && <Button size="compact-xs" variant="subtle" aria-label={`Download ${name}`} leftSection={<IconDownload size={14} />}
+                      {t && !secretRole(role) && <ReasonButton reason={!z ? 'Set the zone above first.' : 'Set the B number above first.'} size="compact-xs" variant="subtle" aria-label={`Download ${name}`} leftSection={<IconDownload size={14} />}
                         disabled={(role !== 'fortigate_base' && !z) || (systemRole(role) && !sys)} loading={one.isPending && one.variables === role}
-                        onClick={() => one.mutate(role)}>{role === 'fortigate_base' ? 'Download' : `Zone ${z ?? '…'}${systemRole(role) ? ` · ${sys ?? '…'}` : ''}`}</Button>}
+                        onClick={() => one.mutate(role)}>{role === 'fortigate_base' ? 'Download' : `Zone ${z ?? '…'}${systemRole(role) ? ` · ${sys ?? '…'}` : ''}`}</ReasonButton>}
                       <Button size="compact-xs" variant="light" onClick={() => setImporting(role)}>{t ? 'Import a new version…' : 'Import…'}</Button>
                       {t && <Button size="compact-xs" variant="subtle" color="red" aria-label={`Remove ${name}`}
                         onClick={() => ask({ title: `Remove the ${name} template?`, confirmLabel: 'Remove',

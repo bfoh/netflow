@@ -12,6 +12,7 @@ import { api } from '../../services/api';
 import type { CredentialRef } from '../../types/api';
 import { Hint } from '../../components/Hint';
 import { paths } from '../../paths';
+import { ReasonButton } from '../../components/ReasonButton';
 
 /** Username/password entry. The password goes straight to the backend, which writes it to
  *  the system's password store (Windows Credential Manager); it is never shown again or stored in the UNDM database. */
@@ -25,7 +26,7 @@ function SecretForm({ onSubmit, busy, submitLabel }:
       <TextInput label="Device username" value={u} onChange={(e) => setU(e.currentTarget.value)} autoComplete="off" />
       <PasswordInput label="Device password" value={none ? '' : p} disabled={none} onChange={(e) => setP(e.currentTarget.value)} autoComplete="new-password" />
       <Checkbox label="No password (factory-default device)" checked={none} onChange={(e) => setNone(e.currentTarget.checked)} />
-      <Button onClick={() => onSubmit(u, none ? '' : p)} loading={busy} disabled={!u || (!p && !none)}>{submitLabel}</Button>
+      <ReasonButton reason={!u ? 'Give the username first.' : 'Give the password, or tick “No password”.'} onClick={() => onSubmit(u, none ? '' : p)} loading={busy} disabled={!u || (!p && !none)}>{submitLabel}</ReasonButton>
     </Stack>
   );
 }

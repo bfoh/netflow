@@ -11,6 +11,7 @@ import { driverLabel } from '../../services/labels';
 import type { Device, DeviceEnvironment, DeviceInput } from '../../types/api';
 import { Notice } from '../../components/Notice';
 import { Hint } from '../../components/Hint';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const PROTOCOLS = [
   { value: 'ssh', label: 'SSH' }, { value: 'https_api', label: 'HTTPS API' },
@@ -112,9 +113,9 @@ export function EditDeviceModal({ device, opened, onClose }: { device: Device; o
           </Accordion.Item>
         </Accordion>
         <DialogError error={save.error} />
-        <Group justify="flex-end">
+        <Group align="flex-start" justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} loading={save.isPending} disabled={!f.name?.trim()}>Save</Button>
+          <ReasonButton reason="Give the name first." onClick={submit} loading={save.isPending} disabled={!f.name?.trim()}>Save</ReasonButton>
         </Group>
       </Stack>
     </Modal>

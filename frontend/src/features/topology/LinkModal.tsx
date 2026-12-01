@@ -2,6 +2,7 @@ import { Button, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Tags
 import { useState } from 'react';
 
 import type { TopologyLinkInput } from '../../types/api';
+import { ReasonButton } from '../../components/ReasonButton';
 
 export function LinkModal({ initial, names, onSave, onDelete, onClose, busy, pickDevices }: {
   initial: TopologyLinkInput; names: Record<string, string>; busy: boolean;
@@ -45,9 +46,9 @@ export function LinkModal({ initial, names, onSave, onDelete, onClose, busy, pic
         <Text size="xs" c="dimmed">A link records the intended design. It does not prove that a cable exists.</Text>
         <Group justify="space-between">
           {onDelete ? <Button color="red" variant="subtle" onClick={onDelete}>Delete link</Button> : <span />}
-          <Group>
+          <Group align="flex-start">
             <Button variant="default" onClick={onClose}>Cancel</Button>
-            <Button loading={busy} disabled={noDevices || !l.a_interface.trim() || !l.b_interface.trim() || badVlans} onClick={() => onSave(l)}>Save</Button>
+            <ReasonButton reason={noDevices ? 'Choose two different devices first.' : !l.a_interface.trim() || !l.b_interface.trim() ? 'Give both interfaces first.' : 'Correct the VLAN IDs first.'} loading={busy} disabled={noDevices || !l.a_interface.trim() || !l.b_interface.trim() || badVlans} onClick={() => onSave(l)}>Save</ReasonButton>
           </Group>
         </Group>
       </Stack>

@@ -27,6 +27,7 @@ import { startOrder } from './startOrder';
 import { EmptyState } from '../../components/EmptyState';
 import { Notice } from '../../components/Notice';
 import { paths } from '../../paths';
+import { ReasonMenuItem } from '../../components/ReasonMenuItem';
 
 
 /** The step kinds a plan will have, in words, with the console setup in front for the Aruba. */
@@ -82,7 +83,7 @@ function LivePlan({ stagingId, onRetry }: { stagingId: string; onRetry: () => vo
         </Notice>
       )}
       <Group justify="space-between" align="flex-start">
-        <StagingControls stagingId={stagingId} steps={steps} size="xs" combined onStarted={() => setStarted(true)} />
+        <StagingControls stagingId={stagingId} steps={steps} size="xs" onStarted={() => setStarted(true)} />
         <Anchor component={Link} to={paths.staging(stagingId)} size="xs">All events</Anchor>
       </Group>
     </Stack>
@@ -138,6 +139,9 @@ function DeviceRun({ projectId, role, device, choice, latest, all }: {
   const loginWhy = steps.some((x) => x.kind === 'first_login') && !device.credential_ref_id
     ? 'Choose its login in step 1 (Its login): the first login sets that password.' : null;
   const canMake = steps.length > 0 && missing.length === 0 && !consoleTodo && !safetyWhy && !loginWhy;
+  const whyNot = consoleTodo ? (role.consoleCable ? 'Its first access comes first.' : 'Its console setup comes first.')
+    : missing.length > 0 ? 'Choose what is still needed in step 2.' : steps.length === 0 ? 'Nothing to do: choose a file or an image in step 2.'
+      : loginWhy ?? safetyWhy;
   const usable = latest && !fresh;
   const takenNotice = taken && !(finished && !fresh) && (canMoveAside(taken) ? (
     <Notice kind="settled" compact>
@@ -165,8 +169,8 @@ function DeviceRun({ projectId, role, device, choice, latest, all }: {
             <Menu.Dropdown>
               {latest && <Menu.Item component={Link} to={paths.staging(latest.staging_id)}>Open the plan</Menu.Item>}
               {usable && <Menu.Item onClick={() => setFresh(true)}>Make a new plan…</Menu.Item>}
-              {!usable && <Menu.Item disabled={!canMake} onClick={() => make.mutate(undefined, { onSuccess: () => setFresh(false) })}>
-                Make the plan only (approve and run later)</Menu.Item>}
+              {!usable && <ReasonMenuItem reason={whyNot} disabled={!canMake} onClick={() => make.mutate(undefined, { onSuccess: () => setFresh(false) })}>
+                Make the plan only (approve and run later)</ReasonMenuItem>}
             </Menu.Dropdown>
           </Menu>
         </Group>
@@ -197,9 +201,7 @@ function DeviceRun({ projectId, role, device, choice, latest, all }: {
           <DialogError error={make.error} />
           <Group align="flex-start">
             <ReasonButton size="xs" color="orange" disabled={!canMake} loading={check.isPending}
-              reason={consoleTodo ? (role.consoleCable ? 'Its first access comes first.' : 'Its console setup comes first.')
-                : missing.length > 0 ? 'Choose what is still needed in step 2.' : steps.length === 0 ? 'Nothing to do: choose a file or an image in step 2.'
-                : loginWhy ?? safetyWhy}
+              reason={whyNot}
               onClick={() => { check.reset(); openCheck(); check.mutate(undefined, { onSuccess: () => setFresh(false) }); }}>Check and run…</ReasonButton>
             {fresh && latest && <Button size="xs" variant="subtle" onClick={() => setFresh(false)}>Back to the last plan</Button>}
           </Group>

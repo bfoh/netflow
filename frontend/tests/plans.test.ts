@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { approveAlone, needsSecondPerson, soloOffered } from '../src/features/plans/soloApproval';
+import { approveAlone, decisionFor, needsSecondPerson, soloOffered } from '../src/features/plans/soloApproval';
 import { defaultWindow, windowProblem } from '../src/features/plans/window';
 import { EMPTY_CHOICE } from '../src/features/stage/choices';
 import { ROLES } from '../src/features/stage/roles';
@@ -108,5 +108,23 @@ describe('why a staging plan stopped (D-121)', () => {
       { seq: 2, timestamp: '', stage: 'apply', status: 'error', message: 'The switch refused line 12' }] as Deployment['events'] }), step(3, 'cancelled')]);
     expect(r).toMatchObject({ step: { id: 's2' }, text: 'The switch refused line 12' });
     expect(failureReason([step(1, 'succeeded')])).toBeNull();
+  });
+});
+
+describe('one press on a plan waiting for approval (D-141)', () => {
+  const who = (over: Partial<{ firmware: boolean; maker: string; actor: string }> = {}) => ({ firmware: false, maker: 'ana', actor: 'ana', ...over });
+  it('approves and runs a configuration plan in one press', () => {
+    expect(decisionFor(policy(), who())).toEqual({ mode: 'both', blocked: null });
+  });
+  it('approves and runs a firmware plan its maker approves alone', () => {
+    expect(decisionFor(policy(), who({ firmware: true }))).toEqual({ mode: 'both', blocked: null });
+    expect(decisionFor(policy({ firmware_require_separate_approver: false }), who({ firmware: true }))).toEqual({ mode: 'both', blocked: null });
+  });
+  it('only approves when a second person approves a firmware plan', () => {
+    expect(decisionFor(policy(), who({ firmware: true, actor: 'ben' }))).toEqual({ mode: 'approve', blocked: null });
+  });
+  it('says why when the rule is fixed and the maker would approve', () => {
+    const d = decisionFor(policy({ locked: ['firmware_require_separate_approver'] }), who({ firmware: true }));
+    expect(d.blocked).toMatch(/A second person must approve its firmware step: you \(ana\) made this plan/);
   });
 });

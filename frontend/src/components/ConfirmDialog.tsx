@@ -2,6 +2,7 @@ import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 
 import { Notice } from './Notice';
+import { ReasonButton } from './ReasonButton';
 
 /** An error shown inside the dialog that caused it, so it cannot be missed or lost. */
 export function DialogError({ error }: { error: Error | null | undefined }) {
@@ -53,10 +54,10 @@ export function ConfirmDialog({ req, onClose }: { req: ConfirmRequest; onClose: 
             onChange={(e) => setText(e.currentTarget.value)} autoComplete="off" />
         )}
         <DialogError error={error} />
-        <Group justify="flex-end">
+        <Group align="flex-start" justify="flex-end">
           {/* Focus starts on the safe choice unless a name must be typed (WCAG 2.4.3). */}
           <Button variant="default" onClick={onClose} data-autofocus={req.typed ? undefined : true}>{req.cancelLabel ?? 'Cancel'}</Button>
-          <Button color={req.color ?? 'red'} disabled={!ready} loading={busy} onClick={() => void go()}>{req.confirmLabel}</Button>
+          <ReasonButton reason={req.typed ? `Type ${req.typed} first.` : null} color={req.color ?? 'red'} disabled={!ready} loading={busy} onClick={() => void go()}>{req.confirmLabel}</ReasonButton>
         </Group>
       </Stack>
     </Modal>
