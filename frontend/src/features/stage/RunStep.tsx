@@ -9,7 +9,9 @@ import { InlineStatus } from '../../components/InlineStatus';
 import { LoadingLines } from '../../components/Page';
 import { ReasonButton } from '../../components/ReasonButton';
 import { DialogError } from '../../components/ConfirmDialog';
-import { useAction, useStaging } from '../../hooks/queries';
+import { useAction, usePolicy, useStaging } from '../../hooks/queries';
+import { SafetyHint } from '../../components/SafetyHint';
+import { safetyProblem } from '../plans/readiness';
 import { api } from '../../services/api';
 import { stepName } from '../../services/labels';
 import { fmtDate } from '../../services/format';
@@ -128,7 +130,14 @@ function DeviceRun({ projectId, role, device, choice, latest, all }: {
   const [checkOpen, { open: openCheck, close: closeCheck }] = useDisclosure();
   const check = useAction(() => api.createDeviceStaging(projectId, { device_id: device.id, steps }), undefined, { errorInDialog: true });
   const finished = latest && latest.states.every((x) => x === 'succeeded');
-  const canMake = steps.length > 0 && missing.length === 0 && !consoleTodo;
+  // The same checks the server makes, before the click (D-139): the safety switch, and the
+  // device's own login for a first-login step.
+  const policy = usePolicy();
+  const withFirmware = steps.some((x) => x.kind === 'firmware');
+  const safetyWhy = safetyProblem([device], policy.data, { firmware: withFirmware });
+  const loginWhy = steps.some((x) => x.kind === 'first_login') && !device.credential_ref_id
+    ? 'Choose its login in step 1 (Its login): the first login sets that password.' : null;
+  const canMake = steps.length > 0 && missing.length === 0 && !consoleTodo && !safetyWhy && !loginWhy;
   const usable = latest && !fresh;
   const takenNotice = taken && !(finished && !fresh) && (canMoveAside(taken) ? (
     <Notice kind="settled" compact>
@@ -182,12 +191,15 @@ function DeviceRun({ projectId, role, device, choice, latest, all }: {
                 : <>Do its console setup first (new switch, or a preconfigured one: tick “erase first” there), so it answers at {device.management_address}.</>}
             </Notice>
           )}
-          {missing.length > 0 && <InlineStatus tone="warning">Still needed: {missing.join(', ')} (step 2).</InlineStatus>}
+          {missing.length > 0 && <InlineStatus tone="warning">Still needed: {missing.join(', ')}{' '}
+            (<Anchor component={Link} to={paths.stage(projectId, 1)} size="sm">step 2, Files and firmware</Anchor>).</InlineStatus>}
+          {steps.length > 0 && missing.length === 0 && <SafetyHint real={device.environment !== 'simulated'} firmware={withFirmware} />}
           <DialogError error={make.error} />
           <Group align="flex-start">
             <ReasonButton size="xs" color="orange" disabled={!canMake} loading={check.isPending}
               reason={consoleTodo ? (role.consoleCable ? 'Its first access comes first.' : 'Its console setup comes first.')
-                : missing.length > 0 ? 'Choose what is still needed in step 2.' : steps.length === 0 ? 'Nothing to do: choose a file or an image in step 2.' : null}
+                : missing.length > 0 ? 'Choose what is still needed in step 2.' : steps.length === 0 ? 'Nothing to do: choose a file or an image in step 2.'
+                : loginWhy ?? safetyWhy}
               onClick={() => { check.reset(); openCheck(); check.mutate(undefined, { onSuccess: () => setFresh(false) }); }}>Check and run…</ReasonButton>
             {fresh && latest && <Button size="xs" variant="subtle" onClick={() => setFresh(false)}>Back to the last plan</Button>}
           </Group>

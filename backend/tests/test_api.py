@@ -328,7 +328,8 @@ def test_a_real_device_without_a_login_says_so_in_plain_words(client):
         "environment": "lab", "management_address": "192.0.2.10"}).json()["id"]
     r = client.post(f"/api/devices/{did}/operations/check_reachability")
     assert r.status_code == 400
-    assert r.json()["error"].startswith("bench-sw-a has no login chosen. Choose one on its "
-                                         "device page (Edit)")
+    assert r.json()["error"].startswith("bench-sw-a has no login chosen: choose it on its "
+                                         "device page (Overview, Login)")
+    assert "Settings → Logins" in r.json()["error"]
     assert "credential reference" not in r.json()["error"]
 

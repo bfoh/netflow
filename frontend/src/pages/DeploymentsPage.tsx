@@ -12,43 +12,59 @@ import { PageHeader, QueryState } from '../components/Page';
 import { PlanStatus } from '../features/plans/AttentionBadge';
 import { usePlanDelete } from '../hooks/usePlanDelete';
 import { fmtDate, planKind } from '../services/format';
-import { RUNNING_STATES, useAction, useAllDeployments, useConfig, useConfigs, useCredentialRefs, useProjectDevices, useProjects } from '../hooks/queries';
-import type { ConfigVersion, DeploymentSummary } from '../types/api';
+import { keys, RUNNING_STATES, useAction, useAllDeployments, useConfig, useConfigs, usePolicy, useProjectDevices, useProjects } from '../hooks/queries';
+import { useQueries } from '@tanstack/react-query';
+import { SafetyHint } from '../components/SafetyHint';
+import { LoginSelect } from '../features/logins/LoginSelect';
+import { canLoadFiles, cannotLoadWhy, fileProblem, loginAfterNeeded, safetyProblem } from '../features/plans/readiness';
+import type { ConfigVersion, DeploymentSummary, Device } from '../types/api';
+import { FileSource } from '../features/files/FileSource';
+import { fileLabel } from '../features/files/fileWords';
 import { ActionsHeader, DataTable } from '../components/DataTable';
 
-const versionLabel = (v: ConfigVersion) =>
-  `${v.kind}${v.reference ? ` · ${v.reference}` : ''} · ${fmtDate(v.created_at)} · ${v.sha256.slice(0, 8)}`;
+const versionLabel = (v: ConfigVersion) => fileLabel(v);
 
-/** Which configuration version a plan deploys to one device; starts with the latest generated
- *  file, else the latest imported one (what UNDM would take), so its needs are always shown. */
-function ConfigChoice({ deviceId, value, onChange }: { deviceId: string; value: string | null; onChange: (v: string) => void }) {
-  const configs = useConfigs(deviceId);
+/** Which file a plan loads on one device; starts with the latest made one, else the latest
+ *  imported one (what UNDM would take), so its needs are always shown. Without a file, the ways
+ *  to get one are right here (D-139). */
+function ConfigChoice({ device, value, onChange }: { device: Device; value: string | null; onChange: (v: string) => void }) {
+  const configs = useConfigs(device.id);
   const versions = (configs.data ?? []).filter((v) => v.kind !== 'backup');
   const fallback = versions.find((v) => v.kind === 'generated') ?? versions.find((v) => v.kind === 'imported');
   useEffect(() => { if (!value && fallback) onChange(fallback.id); }, [value, fallback, onChange]);
   if (configs.data && versions.length === 0) {
-    return <InlineStatus tone="warning" size="xs">No file yet: import one (Files page) or generate one from its settings.</InlineStatus>;
+    return (
+      <Stack gap={4}>
+        <InlineStatus tone="warning" size="xs">No file yet for {device.name}.</InlineStatus>
+        <FileSource device={device} compact onMade={(m) => {
+          const made = Array.isArray(m) ? m : [{ version_id: m.id }];
+          if (made.length === 1) onChange(made[0].version_id);
+        }} />
+      </Stack>
+    );
   }
-  return <Select size="xs" w="100%" maw={320} aria-label="Configuration to deploy" placeholder="Choose the file"
+  return <Select size="xs" w="100%" maw={320} aria-label={`File for ${device.name}`} placeholder="Choose the file"
     data={versions.map((v) => ({ value: v.id, label: versionLabel(v) }))} value={value}
     onChange={(v) => { if (v) onChange(v); }} allowDeselect={false} />;
 }
 import { api } from '../services/api';
 import { applyModeLabel, stateLabel } from '../services/labels';
-import { paths } from '../paths';
+import { paths, type SettingsTab } from '../paths';
 
 /**
  * What the chosen file needs: the apply mode its kind requires, and a login for each
  * secret setting (e.g. a tunnel pre-shared key). Values never pass through the browser.
  */
-function FileNeeds({ projectId, versionId, secrets, onSecrets, onMode, loginAfter, onLoginAfter }: {
+function FileNeeds({ projectId, versionId, secrets, onSecrets, onMode, loginAfter, onLoginAfter, device }: {
   projectId: string; versionId: string; secrets: Record<string, string>;
   onSecrets: (s: Record<string, string>) => void; onMode: (m: string) => void;
   loginAfter: string | null; onLoginAfter: (v: string | null) => void;
+  /** The device the file is for: its own needs (the login after loading) are said here. */
+  device?: Device;
 }) {
   const version = useConfig(versionId);
-  const refs = useCredentialRefs(projectId);
   const report = version.data?.inspection;
+  const neededLogin = device && report?.apply_mode === 'replace' ? loginAfterNeeded(device) : null;
   const mode = report?.apply_mode;
   useEffect(() => { if (mode) onMode(mode); }, [mode, onMode]);
   if (!report) return null;
@@ -57,12 +73,14 @@ function FileNeeds({ projectId, versionId, secrets, onSecrets, onMode, loginAfte
       <Text size="xs" c={report.blocked_reason || report.problems.length ? 'red' : 'dimmed'}>
         {report.summary}{mode ? ` → loaded as ${applyModeLabel(mode)}` : ''}{report.blocked_reason ? `. ${report.blocked_reason}` : ''}
       </Text>
+      {(report.missing_settings ?? []).map((m) => (
+        <InlineStatus key={m.name} tone="warning" size="xs">{m.why}: not set yet.{' '}
+          <Anchor component={Link} to={paths.settings((m.tab || 'certificate') as SettingsTab)} size="xs">Set it in {m.where}</Anchor></InlineStatus>
+      ))}
       {(report.secret_slots ?? []).map((slot) => (
-        <Select key={slot.slot_id} size="xs" w="100%" maw={320} clearable
+        <LoginSelect key={slot.slot_id} projectId={projectId} size="xs" maw={320}
           label={`Value for ${slot.setting} (line ${slot.line})`}
-          description={secrets[slot.slot_id] ? 'Sent from Windows Credential Manager; never shown or stored with the plan.' : 'Not set: the value written in the file is sent.'}
-          placeholder={refs.data?.length ? 'Choose a login' : 'Add one on the system\'s Logins tab'}
-          data={(refs.data ?? []).map((r) => ({ value: r.id, label: r.name }))}
+          description={secrets[slot.slot_id] ? 'Sent from the login chosen here; never shown or stored with the plan.' : 'Not chosen: the value written in the file is sent.'}
           value={secrets[slot.slot_id] ?? null}
           onChange={(v) => {
             const next = { ...secrets };
@@ -71,12 +89,15 @@ function FileNeeds({ projectId, versionId, secrets, onSecrets, onMode, loginAfte
           }} />
       ))}
       {report.apply_mode === 'replace' && (
-        <Select size="xs" w="100%" maw={320} clearable label="Login after loading (optional)"
-          description={loginAfter
-            ? 'UNDM logs in with this after the restart and keeps it for the device. If the unit then demands a new password, UNDM sets the device\'s current (approved) login where it knows the questions (FortiGate), otherwise it waits for you to set it by hand; the device then keeps its current login.'
-            : 'Choose it if the file changes the login (2930F files: the approved password; FortiGate base file: the password it sets).'}
-          placeholder={refs.data?.length ? 'Same login as now' : 'Add one on the system\'s Logins tab'}
-          data={(refs.data ?? []).map((r) => ({ value: r.id, label: r.name }))}
+        <LoginSelect projectId={projectId} size="xs" maw={320}
+          label={neededLogin ? 'Login after loading' : 'Login after loading (optional)'}
+          error={neededLogin && !loginAfter ? 'Not chosen yet' : undefined}
+          description={neededLogin
+            ? `Needed: ${neededLogin}.`
+            : loginAfter
+              ? 'UNDM logs in with this after the restart and keeps it for the device.'
+              : 'Choose it if the file changes the login; leave it empty when the device already uses the login its file sets.'}
+          placeholder={neededLogin ? 'Choose the login' : 'Same login as now'}
           value={loginAfter} onChange={onLoginAfter} />
       )}
     </Stack>
@@ -104,6 +125,16 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
   const chosenLogins = Object.fromEntries(Object.entries(loginAfter).filter(([id]) => id in chosen));
   const chosenSecrets = Object.fromEntries(
     Object.entries(secrets).filter(([id, s]) => id in chosen && Object.keys(s).length));
+  const policy = usePolicy();
+  const picked = (devices.data ?? []).filter((d) => sel.includes(d.id));
+  const reports = useQueries({ queries: picked.map((d) => ({
+    queryKey: keys.config(chosen[d.id] ?? ''), queryFn: () => api.config(chosen[d.id]!), enabled: !!chosen[d.id] })) });
+  const fileWhy = picked.map((d, i) => fileProblem(d, {
+    versionId: chosen[d.id], report: reports[i]?.data?.inspection, loginAfter: loginAfter[d.id], dryRun })).find(Boolean) ?? null;
+  const safetyWhy = safetyProblem(picked, policy.data, { dryRun });
+  const reason = sel.length === 0 ? 'Tick at least one device.'
+    : required.length > 1 ? 'Make one plan per kind of file.'
+    : fileWhy ?? safetyWhy;
   const create = useAction(() => api.createDeployment(projectId, {
     device_ids: sel, dry_run: dryRun, apply_mode: effectiveMode,
     config_versions: Object.keys(chosen).length ? chosen : undefined,
@@ -127,13 +158,14 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
         <Table.Tbody>
           {(devices.data ?? []).map((d) => (
             <Table.Tr key={d.id}>
-              <Table.Td w={36}><Checkbox aria-label={`Include ${d.name}`} checked={sel.includes(d.id)}
+              <Table.Td w={36}><Checkbox aria-label={`Include ${d.name}`} checked={sel.includes(d.id)} disabled={!canLoadFiles(d) && !sel.includes(d.id)}
                 onChange={() => setSel((s) => (s.includes(d.id) ? s.filter((x) => x !== d.id) : [...s, d.id]))} /></Table.Td>
               <Table.Td><Group gap={6} wrap="nowrap"><Text size="sm">{d.name}</Text><EnvironmentBadge env={d.environment} /></Group></Table.Td>
               <Table.Td>{d.manufacturer} {d.model}</Table.Td><Table.Td><StateBadge state={d.deployment_status} /></Table.Td>
-              <Table.Td>{sel.includes(d.id) && (
+              <Table.Td>{!canLoadFiles(d) && <Text size="xs" c="dimmed">{cannotLoadWhy(d)}</Text>}
+                {sel.includes(d.id) && canLoadFiles(d) && (
                 <>
-                  <ConfigChoice deviceId={d.id} value={choice[d.id] ?? null}
+                  <ConfigChoice device={d} value={choice[d.id] ?? null}
                     onChange={(v) => {
                       setChoice((c) => (c[d.id] === v ? c : { ...c, [d.id]: v }));
                       setFileModes((m) => { if (!(d.id in m)) return m; const n = { ...m }; delete n[d.id]; return n; });
@@ -141,7 +173,7 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
                       setLoginAfter((l) => { const n = { ...l }; delete n[d.id]; return n; });
                     }} />
                   {choice[d.id] && (
-                    <FileNeeds projectId={projectId} versionId={choice[d.id]} secrets={secrets[d.id] ?? {}}
+                    <FileNeeds projectId={projectId} versionId={choice[d.id]} secrets={secrets[d.id] ?? {}} device={d}
                       onSecrets={(v) => setSecrets((s) => ({ ...s, [d.id]: v }))}
                       onMode={(m) => setFileModes((f) => (f[d.id] === m ? f : { ...f, [d.id]: m }))}
                       loginAfter={loginAfter[d.id] ?? null}
@@ -174,9 +206,9 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
           A complete file makes the device's configuration equal to it: everything else is removed.
         </Hint>
       )}
+      <SafetyHint real={!dryRun && picked.some((d) => d.environment !== 'simulated')} />
       <Group justify="flex-end">
-        <ReasonButton disabled={sel.length === 0 || required.length > 1} loading={create.isPending}
-          reason={sel.length === 0 ? 'Tick at least one device.' : required.length > 1 ? 'Make one plan per kind of file.' : null}
+        <ReasonButton disabled={!!reason} loading={create.isPending} reason={reason}
           onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>
           Check and preview
         </ReasonButton>
@@ -208,6 +240,10 @@ function NewStagingPlan({ projectId }: { projectId: string }) {
     first_login: firstLogin,
   }), (p) => `Staging plan created: step 1 ${stateLabel(p.steps[0]?.state ?? '').toLowerCase()}`);
   const ignoreMode = useCallback(() => undefined, []);
+  const device = (devices.data ?? []).find((d) => d.id === deviceId);
+  const stagingWhy = !deviceId ? 'Choose the device.' : !base ? 'Choose the base file (step 1).' : !site ? 'Choose the site file (step 2).'
+    : base === site ? 'Step 1 and step 2 need two different files.' : firstLogin && device && !device.credential_ref_id
+      ? `Choose ${device.name}'s login first (its device page, Overview): the first login sets it.` : null;
 
   return (
     <Card withBorder>
@@ -218,7 +254,8 @@ function NewStagingPlan({ projectId }: { projectId: string }) {
         site configuration. One approval covers both steps.
       </Text>
       <Stack gap="xs" maw={560}>
-        <Select label="Device" placeholder="Choose a device" data={(devices.data ?? []).map((d) => ({ value: d.id, label: `${d.name} (${d.model})` }))}
+        <Select label="Device" placeholder="Choose a device" description="Devices that take a complete file and a script (the FortiGate)."
+          data={(devices.data ?? []).filter((d) => d.category === 'firewall' && canLoadFiles(d)).map((d) => ({ value: d.id, label: `${d.name} (${d.model})` }))}
           value={deviceId} onChange={(v) => { setDeviceId(v); setBase(null); setSite(null); setLoginAfter(null); setSecrets({}); }} />
         {deviceId && <>
           <Checkbox label="New unit: start with the first login" checked={firstLogin}
@@ -233,11 +270,12 @@ function NewStagingPlan({ projectId }: { projectId: string }) {
           {site && <FileNeeds projectId={projectId} versionId={site} secrets={secrets} onSecrets={setSecrets}
             onMode={ignoreMode} loginAfter={null} onLoginAfter={() => undefined} />}
         </>}
+        {device && versions.length === 0 && configs.data && <FileSource device={device} />}
         <Group>
-          <Button disabled={!deviceId || !base || !site || base === site} loading={create.isPending}
+          <ReasonButton disabled={!!stagingWhy} reason={stagingWhy} loading={create.isPending}
             onClick={() => create.mutate(undefined, { onSuccess: (p) => void navigate(paths.staging(p.staging_id)) })}>
             Create staging plan
-          </Button>
+          </ReasonButton>
         </Group>
       </Stack>
     </Card>
@@ -249,6 +287,9 @@ function NewFirstLogin({ projectId }: { projectId: string }) {
   const devices = useProjectDevices(projectId);
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const navigate = useNavigate();
+  const chosenDevice = (devices.data ?? []).find((d) => d.id === deviceId);
+  const firstWhy = !deviceId ? 'Choose the device.' : chosenDevice && !chosenDevice.credential_ref_id
+    ? `Choose ${chosenDevice.name}'s login first (its device page, Overview): the first login sets that password.` : null;
   const create = useAction(() => api.createFirstLogin(projectId, deviceId!),
     (d) => `First login planned: ${stateLabel(d.state).toLowerCase()}`);
   return (
@@ -261,12 +302,13 @@ function NewFirstLogin({ projectId }: { projectId: string }) {
       </Text>
       <Group align="flex-end">
         <Select label="Device" placeholder="Choose a device" w="100%" maw={320}
-          data={(devices.data ?? []).map((d) => ({ value: d.id, label: `${d.name} (${d.model})` }))}
+          description="Devices whose first login UNDM can answer (the FortiGate)."
+          data={(devices.data ?? []).filter((d) => d.capabilities.includes('supports_first_login_setup')).map((d) => ({ value: d.id, label: `${d.name} (${d.model})` }))}
           value={deviceId} onChange={setDeviceId} />
-        <Button disabled={!deviceId} loading={create.isPending}
+        <ReasonButton disabled={!!firstWhy} reason={firstWhy} loading={create.isPending}
           onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>
           Check and plan the first login
-        </Button>
+        </ReasonButton>
       </Group>
     </Card>
   );

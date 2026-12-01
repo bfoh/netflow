@@ -115,12 +115,15 @@ export function GeneratePanel({ project, roles, choices, onReplace }: {
         <Title order={3}>Files from the team&apos;s templates</Title>
         {project.zone ? <Badge variant="light" tt="none">zone {project.zone}</Badge> : null}
       </Group>
-      {!project.zone ? (
-        <Text size="sm">Set the system&apos;s zone in step 1 first.</Text>
-      ) : needsSystem ? (
-        <Text size="sm">Set the system (e.g. B007) in step 1 first: the modem&apos;s and the BBU&apos;s files depend on it.</Text>
+      {!project.zone || needsSystem ? (
+        // Set right here (D-139): the same fields as in step 1, saved by themselves.
+        <Stack gap={4}>
+          <Text size="sm">{!project.zone ? 'The files are made for the system’s zone: set it here.'
+            : 'The modem’s and the BBU’s files depend on the B number (e.g. B007): set it here.'}</Text>
+          <ZoneField project={project} />
+        </Stack>
       ) : ready.length === 0 && !bbu ? (
-        <Text size="sm">No templates yet: import the team&apos;s files once in <Anchor component={Link} to={paths.settings('templates')} size="sm">Settings → Templates</Anchor>. Files can still be imported by hand below.</Text>
+        <Text size="sm">No templates yet: import the team&apos;s files once in <Anchor component={Link} to={paths.settings('templates')} size="sm">Settings → Templates</Anchor>. Files can still be imported by hand below (Import a file…).</Text>
       ) : (
         <Stack gap="xs">
           <Text size="sm">Makes {ready.length} {ready.length === 1 ? 'file' : 'files'} for zone {project.zone} and chooses them below.

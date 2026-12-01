@@ -380,10 +380,10 @@ class ArubaOSSwitchSsh(SshCliDriver):
         if not subject:
             return OperationResult.success(
                 op, {"warnings": [
-                    "The file makes the web interface HTTPS-only, but this project has no "
-                    "certificate subject (Project settings), so UNDM did not create a "
+                    "The file makes the web interface HTTPS-only, but the HTTPS certificate "
+                    "answers are not set (Settings → Certificate), so UNDM did not create a "
                     "certificate. Create it by hand before loading if the switch has none."]},
-                "no HTTPS certificate created (no certificate subject set)")
+                "no HTTPS certificate created (the certificate answers are not set)")
         if r := self._need(op):
             return r
         name = str(subject.get("certificate_name") or "certificate")

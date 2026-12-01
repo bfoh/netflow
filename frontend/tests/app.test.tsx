@@ -383,9 +383,9 @@ describe('deployment outcome', () => {
 });
 
 describe('configuration studio to deployment', () => {
-  it('"Make a plan with this version…" opens a plan with the device and version chosen', async () => {
+  it('"Make a plan with this file…" opens a plan with the device and version chosen', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
-    const sw = device({ id: 'd1', project_id: 'p1' });
+    const sw = device({ id: 'd1', project_id: 'p1', capabilities: ['supports_configuration_apply'] });
     const v1 = { id: 'v1', device_id: 'd1', kind: 'imported', sha256: 'abcdef0123456789'.repeat(4), platform: '',
       template_version: '', verification: '', reference: 'site-file.pcc', created_by: 'tester',
       created_at: '2026-11-23T10:00:00Z', text: 'hostname "lab-sw"\n', inspection: null };
@@ -394,11 +394,11 @@ describe('configuration studio to deployment', () => {
     // The Files page of before D-120: the address now opens the device's Files tab with the version chosen.
     renderAt('/configurations?device=d1&version=v1');
     expect(await screen.findByRole('tab', { name: 'Files', selected: true })).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Make a plan with this version…' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make a plan with this file…' }));
     expect(await screen.findByText('New configuration plan')).toBeInTheDocument();
     expect(screen.getByLabelText('Include sw1')).toBeChecked();
     // The plan's version field shows the version chosen in the Configuration Studio.
-    expect(await screen.findByDisplayValue(/^imported · site-file\.pcc · /)).toBeInTheDocument();
+    expect(await screen.findByDisplayValue(/^site-file\.pcc · imported · /)).toBeInTheDocument();
   });
 });
 
@@ -1347,7 +1347,8 @@ describe('the modem and the BBU: files by zone and system (D-114)', () => {
     mockApi({ '/projects/p1': project({ zone: 45 }), '/projects/p1/staging-plans': [], '/projects/p1/devices': [modemDevice],
       '/templates': [tpl('modem'), tpl('bbu_scf')] });
     const first = renderAt('/stage/p1?step=1');
-    expect(await screen.findByText(/Set the system \(e\.g\. B007\) in step 1 first/)).toBeInTheDocument();
+    // Asked right where the files are made (D-139), with the same fields as step 1.
+    expect(await screen.findByText(/files depend on the B number \(e\.g\. B007\): set it here/)).toBeInTheDocument();
     first.unmount();
     const calls = mockApi({ '/projects/p1': project({ zone: 45, system_id: 'B007' }), '/projects/p1/staging-plans': [],
       '/projects/p1/devices': [modemDevice], '/templates': [tpl('modem'), tpl('bbu_scf')] });

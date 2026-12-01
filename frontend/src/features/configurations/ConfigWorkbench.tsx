@@ -1,8 +1,8 @@
-import { ActionIcon, Badge, Button, Card, Code, CopyButton, FileButton, Group, List, Select, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Button, Card, Code, CopyButton, Group, List, Select, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { Tag } from '../../components/Badges';
-import { IconCopy, IconDownload, IconFileImport, IconRocket, IconWand } from '@tabler/icons-react';
+import { IconCopy, IconDownload, IconRocket, IconWand } from '@tabler/icons-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { DiffView } from '../../components/DiffView';
 import { Hint } from '../../components/Hint';
@@ -11,14 +11,15 @@ import { QueryState } from '../../components/Page';
 import { downloadText, fmtDate } from '../../services/format';
 import { useAction, useConfig, useConfigDiff, useConfigs } from '../../hooks/queries';
 import { api } from '../../services/api';
-import type { ConfigInspection, ConfigVersion, Device, Issue } from '../../types/api';
-import { humanize } from '../../services/labels';
+import type { ConfigInspection, ConfigVersion, Device, GeneratedFile, Issue } from '../../types/api';
+import { ReasonButton } from '../../components/ReasonButton';
+import { showError, showSuccess } from '../../services/notify';
+import { FileSource, ImportFileButton } from '../files/FileSource';
+import { fileCaution, fileLabel, fileOrigin, fromTeamTemplate, isTeamModel } from '../files/fileWords';
+import { platformLabel } from '../../services/labels';
 import { paths } from '../../paths';
 
-const label = (v: ConfigVersion) =>
-  `${v.kind}${v.kind === 'imported' && v.reference ? ` (${v.reference})` : ''} · ${fmtDate(v.created_at)} · ${v.sha256.slice(0, 8)}`;
-
-const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+const label = (v: ConfigVersion) => fileLabel(v);
 
 /** What the device's driver worked out about an imported file, offline. */
 function FileReport({ report }: { report: ConfigInspection }) {
@@ -56,25 +57,30 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
   const shown = useConfig(current);
   const diff = useConfigDiff(compareTo, current);
 
-  const generate = useAction(() => api.generateConfig(device.id), (r) => (r.ok ? 'Configuration generated' : 'Intent has errors; nothing generated'));
-  const run = () => generate.mutate(undefined, { onSuccess: (r) => { setIssues(r.issues); if (r.version) setSelected(r.version.id); } });
-  const importFile = useAction(async (file: File) => {
-    if (file.size > MAX_IMPORT_BYTES) throw new Error('File is larger than 2 MiB');
-    return api.importConfig(device.id, file.name, await file.text());
-  }, (v) => `Imported ${v.reference}`);
-  const onFile = (file: File | null) => {
-    if (file) importFile.mutate(file, { onSuccess: (v) => { setIssues(null); setSelected(v.id); } });
+  const generate = useAction(() => api.generateConfig(device.id), undefined);
+  const run = () => generate.mutate(undefined, { onSuccess: (r) => {
+    setIssues(r.issues);
+    if (r.version) { setSelected(r.version.id); showSuccess('File made from its Intended settings'); } else showError('Its Intended settings have errors: nothing was made (see below)');
+  } });
+  // The team's devices get their files from the team's templates or by import (D-139);
+  // other models can also have one made from their Intended settings.
+  const team = isTeamModel(device);
+  const made = (m: GeneratedFile[] | ConfigVersion) => {
+    setIssues(null);
+    const id = Array.isArray(m) ? m[m.length - 1]?.version_id : m.id;
+    if (id) setSelected(id);
   };
 
   return (
     <Stack>
-      <Group>
-        <Button leftSection={<IconWand size={16} />} onClick={run} loading={generate.isPending} disabled={!device.intent}>Generate configuration</Button>
-        <FileButton onChange={onFile} accept=".cfg,.conf,.txt,.config,text/plain">
-          {(props) => <Button {...props} variant="default" leftSection={<IconFileImport size={16} />} loading={importFile.isPending}>Import configuration file</Button>}
-        </FileButton>
-        {!device.intent && <Text size="sm" c="dimmed">No intent defined: import a configuration file, or define the intent to generate one.</Text>}
-      </Group>
+      {team ? <FileSource device={device} onMade={made} /> : (
+        <Group align="flex-start">
+          <ReasonButton leftSection={<IconWand size={16} />} onClick={run} loading={generate.isPending} disabled={!device.intent}
+            reason={device.intent ? null : 'Fill in its Intended settings first (the tab above).'}>Make from its Intended settings</ReasonButton>
+          <ImportFileButton device={device} onImported={made} />
+          {!device.intent && <Anchor component={Link} to={paths.device(device.id, 'intent')} size="sm" mt={6}>Open Intended settings</Anchor>}
+        </Group>
+      )}
       {issues && issues.length > 0 && (
         <Notice kind={issues.some((i) => i.severity === 'error') ? 'error' : 'caution'} title="Validation results">
           <List size="sm">{issues.map((i, n) => <List.Item key={n}><b>{i.severity}</b> {i.path && <code>{i.path}</code>} — {i.message}</List.Item>)}</List>
@@ -82,21 +88,21 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
       )}
       {issues && issues.length === 0 && <Notice kind="success" title="Validation passed">No errors or warnings.</Notice>}
       <QueryState isLoading={versions.isLoading} error={versions.error} />
-      {list.length === 0 ? <Text c="dimmed" size="sm">No configuration versions yet.</Text> : (
+      {list.length === 0 ? <Text c="dimmed" size="sm">No file yet: {team ? 'generate it from the team\'s template or import one' : 'import one, or make one from its Intended settings'} (above).</Text> : (
         <SimpleGrid cols={{ base: 1, lg: 2 }}>
           <Card withBorder>
             <Group justify="space-between" mb="xs">
               <Title order={2}>Preview</Title>
-              <Select size="xs" w={300} aria-label="Configuration version" data={list.map((v) => ({ value: v.id, label: label(v) }))} value={current} onChange={setSelected} />
+              <Select size="xs" w={300} aria-label="File shown" data={list.map((v) => ({ value: v.id, label: label(v) }))} value={current} onChange={setSelected} />
             </Group>
             {shown.data && (
               <>
                 <Group gap="xs" mb="xs">
-                  <Badge variant="light">{shown.data.kind}</Badge>
-                  {shown.data.platform && <Tag tone="neutral">{shown.data.template_version ? `${shown.data.platform} template v${shown.data.template_version}` : shown.data.platform}</Tag>}
-                  {shown.data.verification && <Tag tone="warning">{humanize(shown.data.verification)}</Tag>}
+                  <Badge variant="light" tt="none">{fileOrigin(shown.data)}</Badge>
+                  {shown.data.platform && <Tag tone="neutral">{platformLabel(shown.data.platform)}{shown.data.template_version ? ` · template ${shown.data.template_version}` : ''}</Tag>}
+                  {fileCaution(shown.data) && <Tag tone="warning">{fileCaution(shown.data)}</Tag>}
                 </Group>
-                {shown.data.kind === 'imported' && (
+                {shown.data.kind === 'imported' && !fromTeamTemplate(shown.data) && (
                   <Hint mb="xs">Imported from <b>{shown.data.reference}</b>: sent exactly as written, not checked against the
                     device's settings. Compare it with the latest backup before making a plan.</Hint>
                 )}
@@ -108,11 +114,11 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
                     <Group gap="xs" mb="xs" wrap="nowrap" align="flex-start">
                       <Button size="xs" leftSection={<IconRocket size={14} />} disabled={blocked}
                         onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id, version: shown.data!.id }))}>
-                        Make a plan with this version…
+                        Make a plan with this file…
                       </Button>
                       <Text size="xs" c="dimmed">{blocked
                         ? 'This file cannot be applied as it is (see above).'
-                        : 'Opens a new plan with this version chosen. Nothing is sent to the device until the plan is checked, approved and run.'}</Text>
+                        : 'Opens a new plan with this file chosen. Nothing is sent to the device until the plan is checked, approved and run.'}</Text>
                     </Group>
                   );
                 })()}
@@ -133,7 +139,7 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
           <Card withBorder>
             <Group justify="space-between" mb="xs">
               <Title order={2}>Compare</Title>
-              <Select size="xs" w={300} clearable placeholder="Compare with…" aria-label="Compare with version"
+              <Select size="xs" w={300} clearable placeholder="Compare with…" aria-label="Compare with another file"
                 data={list.filter((v) => v.id !== current).map((v) => ({ value: v.id, label: label(v) }))} value={compareTo} onChange={setCompareTo} />
             </Group>
             {compareTo && diff.data ? <><Text size="sm" mb="xs">+{diff.data.added} / −{diff.data.removed} lines</Text><DiffView diff={diff.data.unified} /></>
@@ -145,16 +151,16 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
         <Card withBorder padding={0}>
           <Table.ScrollContainer minWidth={560}>
             <Table aria-label="Files of this device" verticalSpacing={6} horizontalSpacing="md">
-              <Table.Thead><Table.Tr><Table.Th>Created</Table.Th><Table.Th>Kind</Table.Th><Table.Th>By</Table.Th><Table.Th>From</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+              <Table.Thead><Table.Tr><Table.Th>Created</Table.Th><Table.Th>Where it came from</Table.Th><Table.Th>By</Table.Th><Table.Th>From</Table.Th><Table.Th /></Table.Tr></Table.Thead>
               <Table.Tbody>
                 {list.map((v) => (
                   <Table.Tr key={v.id} onClick={() => setSelected(v.id)} tabIndex={0} aria-current={v.id === current ? 'true' : undefined}
                     title={`SHA-256 ${v.sha256}`}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(v.id); } }} style={{ cursor: 'pointer' }} bg={v.id === current ? 'var(--mantine-primary-color-light)' : undefined}>
-                    <Table.Td>{fmtDate(v.created_at)}</Table.Td><Table.Td>{humanize(v.kind)}</Table.Td>
+                    <Table.Td>{fmtDate(v.created_at)}</Table.Td><Table.Td>{fileOrigin(v)}</Table.Td>
                     <Table.Td>{v.created_by}</Table.Td><Table.Td>{v.reference || '—'}</Table.Td>
                     <Table.Td w={40}>
-                      <ActionIcon variant="subtle" aria-label={`Download ${humanize(v.kind)} of ${fmtDate(v.created_at)}`}
+                      <ActionIcon variant="subtle" aria-label={`Download ${v.reference || fileOrigin(v)} of ${fmtDate(v.created_at)}`}
                         onClick={(e) => { e.stopPropagation(); void api.config(v.id).then((full) =>
                           downloadText(`${device.name}-${v.kind}-${v.sha256.slice(0, 8)}.txt`, full.text ?? '')); }}>
                         <IconDownload size={16} /></ActionIcon>

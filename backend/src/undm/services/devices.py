@@ -179,9 +179,8 @@ def build_driver_at(device: Device, registry: DriverRegistry, via: reach.Via | N
             raise ServiceError(str(e)) from e
     elif not driver_cls.info.simulated and Capability.GUIDED_STAGING not in caps:
         raise ServiceError(
-            f"{device.name} has no login chosen. Choose one on its device page (Edit), or in "
-            "Stage a system, step 1 ('Its login'). Logins are added on the system page's "
-            "Logins tab.")
+            f"{device.name} has no login chosen: choose it on its device page (Overview, "
+            "Login) or in Stage a system, step 1. Logins are added in Settings → Logins.")
     target = DeviceTarget(device.id, where.address, where.port,
                           console_port=device.console_port)
     return registry.create(where.driver_id, target, credentials), where
@@ -205,6 +204,30 @@ def connection(device: Device, registry: DriverRegistry) -> dict[str, Any]:
                        "driver_id": r.driver_id, "console": r.console, "problem": r.problem,
                        "capabilities": _caps_of(registry, r.driver_id)}
                       for r in reach.paths(device, registry)]}
+
+
+# Where a person sets each setting a file can require (D-139): the words and the Settings tab.
+SETTING_PLACES = {"certificate_subject": ("Settings → Certificate", "certificate")}
+
+
+def missing_settings(session: Session, device: Device,
+                     report: Any) -> list[dict[str, str]]:
+    """The settings a file requires that are not set yet for its device's system: the name,
+    why the file needs it, and where it is set. Read before a plan is made (D-139)."""
+    from undm.db.models import Project
+    from undm.services import app_settings
+
+    if report is None:
+        return []
+    project = session.get(Project, device.project_id)
+    out: list[dict[str, str]] = []
+    for name, why in getattr(report, "required_settings", {}).items():
+        value = (app_settings.effective_certificate(session, project)
+                 if name == "certificate_subject" else getattr(project, name, None))
+        if not value:
+            where, tab = SETTING_PLACES.get(name, (name, ""))
+            out.append({"name": name, "why": why, "where": where, "tab": tab})
+    return out
 
 
 def known_addresses(device: Device) -> list[tuple[str, str]]:

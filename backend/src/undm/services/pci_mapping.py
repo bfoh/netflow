@@ -53,8 +53,8 @@ def row(session: Session, system: zr.SystemRef) -> list[int | None] | None:
 def pcis_for(session: Session, system: zr.SystemRef, cells: int) -> tuple[int, ...]:
     """The PCIs of the system's first ``cells`` cells, from the team's table."""
     if app_settings.get(session, KEY) is None:
-        raise ConflictError("No PCI table yet: import the team's PCI table in Settings → For "
-                            "all systems")
+        raise ConflictError("No PCI table yet: import the team's PCI table in Settings → "
+                            "Templates")
     found = row(session, system)
     if found is None:
         raise ConflictError(f"System {system.tag} is not in the PCI table "

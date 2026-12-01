@@ -299,6 +299,8 @@ export interface ConfigInspection {
   problems: string[];
   blocked_reason: string;
   secret_slots?: SecretSlot[];
+  /** Settings the file requires that are not set yet, and where they are set (D-139). */
+  missing_settings?: { name: string; why: string; where: string; tab: string }[];
 }
 
 /** A setting in a supplied file whose value can come from the credential store when sent. */
@@ -409,7 +411,11 @@ export interface AuditEvent {
   details: Record<string, unknown>;
 }
 
-export interface OperationResult { status: string; message: string; data: unknown; login_refused?: boolean }
+export interface OperationResult {
+  status: string; message: string; data: unknown; login_refused?: boolean;
+  /** Where the device was reached: its network or its bench address (D-135). */
+  via?: 'bench' | 'network' | null; address?: string | null;
+}
 
 export interface ConfigDiff {
   from_version_id: string;

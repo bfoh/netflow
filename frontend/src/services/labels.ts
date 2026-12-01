@@ -113,6 +113,7 @@ export function driverLabel(driverId: string, drivers?: Driver[]): string {
 const PLATFORMS: Record<string, string> = {
   aos_switch: 'ArubaOS-Switch (2930F)', aoscx: 'Aruba AOS-CX', fortios: 'FortiGate (FortiOS)',
   iosxe: 'Cisco IOS-XE', blackbox_lig1014a: 'Black Box LIG1014A', flexi_sbts: 'Nokia Flexi BBU (SBTS)',
+  sros_sar: 'Nokia 7705 SAR (SR OS)',
 };
 
 export function platformLabel(platform: string): string {
@@ -188,7 +189,7 @@ export function capabilityLabel(cap: string): string {
 /** Every action the backend writes to the audit log, in words (D-123). A test checks the
  *  backend's source, so a new action without words here fails. */
 export const AUDIT_ACTIONS: Record<string, string> = {
-  'config.generate': 'File generated from its settings', 'config.import': 'File imported',
+  'config.generate': 'File made (team template or Intended settings)', 'config.import': 'File imported',
   'credential.secret.set': 'Login password stored', 'credential_ref.create': 'Login added', 'credential_ref.delete': 'Login deleted',
   'credential_ref.share_all': 'Logins of the systems brought into Settings',
   'deployment.approve': 'Plan approved', 'deployment.cancel': 'Plan cancelled', 'deployment.checked': 'Plan marked as checked',

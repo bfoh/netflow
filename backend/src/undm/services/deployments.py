@@ -64,6 +64,7 @@ from undm.services.devices import (
     inspect_config,
     latest_config,
     login_after_loading_needed,
+    missing_settings,
     port_off,
     set_login_after_loading_needed,
     set_port_off,
@@ -77,10 +78,6 @@ from undm.transfer.tftp import TftpServerError
 
 S = DeploymentState
 
-
-# Where a person sets each project setting a file can require.
-_SETTING_LABELS = {"certificate_subject": "Settings → For all systems → HTTPS certificate, "
-                                         "or the system page"}
 
 MAX_STAGING_STEPS = 8
 
@@ -857,13 +854,8 @@ class DeploymentService:
             raise ConflictError(
                 f"{what}; it can only be applied in {report.apply_mode.value} mode, not "
                 f"{apply_mode.value} mode")
-        project = self.s.get(Project, device.project_id)
-        for name, why in report.required_settings.items():
-            value = (app_settings.effective_certificate(self.s, project)
-                     if name == "certificate_subject" else getattr(project, name, None))
-            if not value:
-                label = _SETTING_LABELS.get(name, name)
-                raise ConflictError(f"{what}. {why}: set it first ({label}).")
+        for missing in missing_settings(self.s, device, report):
+            raise ConflictError(f"{what}. {missing['why']}: set it first ({missing['where']}).")
 
     def _credentials_for(self, device: Device, ref_id: str) -> Credentials:
         ref = self.s.get(CredentialRef, ref_id)
@@ -914,7 +906,8 @@ class DeploymentService:
         cfg = latest_config(self.s, device.id, "generated") or latest_config(
             self.s, device.id, "imported")
         if cfg is None:
-            raise ConflictError(f"{device.name}: generate or import a configuration first")
+            raise ConflictError(f"{device.name} has no file yet: generate it from the team's "
+                                "template or import one (its device page, Files tab)")
         return cfg
 
     def approve(self, deployment_id: str, actor: str, window_start: datetime | None = None,

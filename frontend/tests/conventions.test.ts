@@ -19,6 +19,7 @@ const BUDGET = {
   routeStrings: 0,
   synonyms: 0,
   dismissBack: 0,
+  stalePlaces: 0,
 } as const;
 
 const RULES: Record<keyof typeof BUDGET, () => number> = {
@@ -38,6 +39,9 @@ const RULES: Record<keyof typeof BUDGET, () => number> = {
     ['services/labels.ts', 'types/api.ts']),
   // Dialogs close with Cancel (forms) or Close (read-only), not Back.
   dismissBack: () => count(/>Back<\/Button>/g),
+  // No text sends a person to a place that does not exist (D-139).
+  stalePlaces: () => count(/Files page|Drivers page|Project settings|For all systems →|Logins tab first|from its settings|Logins tab of the system|Settings → Your name\)/g,
+    ['routes.tsx']),
 };
 
 describe('UI conventions (D-119, D-123)', () => {

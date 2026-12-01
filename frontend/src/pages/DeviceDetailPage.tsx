@@ -23,7 +23,9 @@ import { showSuccess } from '../services/notify';
 import { DeviceMenu } from '../features/devices/DeviceMenu';
 import { TroubleshootPanel } from '../features/troubleshoot/TroubleshootPanel';
 import { waysOf } from '../features/devices/connection';
+import { isTeamModel } from '../features/files/fileWords';
 import { api } from '../services/api';
+import { reportResult } from '../services/notify';
 import type { Device } from '../types/api';
 import { portOff } from '../features/stage/roles';
 import { auditActionLabel, capabilityLabel, driverLabel, factLabel, humanize, MAIN_FACTS, stateLabel } from '../services/labels';
@@ -231,13 +233,16 @@ export function DeviceDetailPage() {
   const [ask, confirmDialog] = useConfirm();
   const navigate = useNavigate();
   const del = useAction(() => api.deleteDevice(deviceId), 'Device deleted', { errorInDialog: true });
-  const test = useAction(() => api.runOperation(deviceId, 'check_reachability'), (r) => `${stateLabel(r.status)}${r.message ? ` — ${r.message}` : ''}`);
+  const test = useAction(() => api.runOperation(deviceId, 'check_reachability'), undefined);
   const [params, setParams] = useSearchParams();
   // `configs` was the Files tab's name before D-120: old links still open it.
   const raw = params.get('tab') ?? 'overview';
-  const tab = raw === 'configs' ? 'files' : raw;
   if (!device.data) return <QueryState isLoading={device.isLoading} error={device.error} />;
   const d = device.data;
+  // The team's devices get their files from the team's templates, not from Intended settings
+  // (product owner, 2026-12-01, D-139): that tab is not shown for them.
+  const team = isTeamModel(d);
+  const tab = raw === 'configs' || (raw === 'intent' && team) ? 'files' : raw;
   return (
     <>
       <PageHeader title={d.name}
@@ -245,7 +250,7 @@ export function DeviceDetailPage() {
         badges={<><EnvironmentBadge env={d.environment} />{d.provisioning_status !== 'planned' && <StateBadge state={d.provisioning_status} />}</>}
         description={`${d.manufacturer} ${d.model}${addresses(d)}`}
         secondary={<Button variant="default" leftSection={<IconEdit size={16} />} onClick={openEdit} disabled={!!d.locked_by_deployment_id}>Edit</Button>}
-        primary={<Button leftSection={<IconPlugConnected size={16} />} loading={test.isPending} onClick={() => test.mutate(undefined)}>Test connection</Button>}
+        primary={<Button leftSection={<IconPlugConnected size={16} />} loading={test.isPending} onClick={() => test.mutate(undefined, { onSuccess: (r) => reportResult(d.name, r, `${d.name} answers${r.address ? ` at ${r.address}` : ''}: ${r.message || 'connected'}`) })}>Test connection</Button>}
         more={<DeviceMenu device={d} size="lg" onEdit={openEdit} onDelete={() => ask({
           title: `Delete ${d.name}?`, confirmLabel: 'Delete device', typed: d.name,
           message: 'The device, its files, backups and history are removed from UNDM. The device itself is not touched. Its login stays on the system page.',
@@ -267,10 +272,10 @@ export function DeviceDetailPage() {
           <Tabs.Tab value="files">Files</Tabs.Tab>
           <Tabs.Tab value="log">Log</Tabs.Tab>
           <Tabs.Tab value="troubleshoot">Troubleshoot</Tabs.Tab>
-          <Tabs.Tab value="intent">Intended settings</Tabs.Tab>
+          {!team && <Tabs.Tab value="intent">Intended settings</Tabs.Tab>}
         </Tabs.List>
         <Tabs.Panel value="overview"><Overview d={d} /></Tabs.Panel>
-        <Tabs.Panel value="intent"><IntentEditor key={d.updated_at} device={d} /></Tabs.Panel>
+        {!team && <Tabs.Panel value="intent"><IntentEditor key={d.updated_at} device={d} /></Tabs.Panel>}
         <Tabs.Panel value="files"><ConfigWorkbench device={d} initialVersion={params.get('version')} /></Tabs.Panel>
         <Tabs.Panel value="log"><DeviceLog deviceId={d.id} /></Tabs.Panel>
         <Tabs.Panel value="troubleshoot"><TroubleshootPanel device={d} /></Tabs.Panel>

@@ -2369,3 +2369,51 @@ the In the network tab after staging. **Connects by** follows the driver (consol
 console, its portal by hand → HTTPS, else SSH) until a person changes it, and the caution says
 how UNDM connects. The button says the first thing missing (model, name, address, a model UNDM
 cannot reach for real), like every other button (D-119).
+
+### D-139 No dead ends: every missing file or setting comes with the way to fix it, before the click (2026-12-01, v105)
+
+**Bench:** New plan → the modem → "No file yet: import one (Files page) or generate one from its
+settings." with no button, and **Check and preview** ended in a toast; the BBU's Files tab
+offered a grey **Generate configuration** ("No intent defined"). The team's files could only be
+made in Stage a system, step 2; the device page's generator works from Intended settings and only
+for generic models; "Files page" no longer exists. Three read-only audits of every workflow
+(plans and files; wizard and system pages; device pages and settings) found about 100 such
+places. Product owner: make the app easy to operate; deliver in phases; offer **Generate it**
+wherever a file is missing; hide Intended settings for the team's devices; every plan uses
+**Approve and run** (two steps only when a second person must approve; phase 2).
+
+**Principles** (each checked by a test where it can be): no dead end (the fix is there, or one
+link away); say it before the click (a button that would fail says why); a failure looks like a
+failure (red, with the next action); one way and one word per task; after each action, the next
+step.
+
+**Phase 1 (v105).**
+- **How a device gets its file** (`features/files/FileSource.tsx`): for the team's devices
+  (by their role in the system, as Stage a system assigns them) **Generate from the team's
+  template (zone N, B number)**, for that device alone (`generate-files` with its role); a
+  missing zone or B number is set right there (step 2 and the Files tab show the fields, a plan
+  row links to step 1); a missing template links to Settings → Templates. For every device
+  **Import a file…** (one label). On New plan rows without a file, the device's Files tab and each
+  card of Stage a system, step 2. Files made from a team template say so ("made from the team's
+  template"), not "imported".
+- **Intended settings** (the generic intent generator) is not shown for the team's models
+  (FortiGate 101F, 2930F, Black Box, modem, BBU); other models keep it, renamed **Make from its
+  Intended settings**, with a reason when they have none.
+- **Checks before the click** (`features/plans/readiness.ts`), on New plan and Stage a system's
+  Check and run: a device that cannot load a file (the BBU: staged by hand) cannot be ticked and
+  says why; no file; a file with problems or blocked; a setting the file needs that is not set
+  (the API now returns `missing_settings` with the place, e.g. the HTTPS certificate → Settings →
+  Certificate); the login after loading where it is required (FortiGate, Black Box, a switch that
+  kept its old password), with the shared login picker; the safety switch, with its in-place
+  turn-on; a first-login step without the device's login. The FortiGate forms list only the
+  devices that can do them and say what is missing.
+- **Failures look like failures**: Test connection, Read information, Back up now and the bulk
+  actions show red with the reason (a refused login says where to choose it); bulk actions try
+  every device and name those that failed.
+- **Places that exist**: messages name Settings → Templates / Certificate / Logins / Your name
+  and appearance / About, never "For all systems", "Project settings", "Files page" or "Drivers
+  page" (frontend conventions rule `stalePlaces`, backend `tests/test_place_names.py`). The
+  console setups, Add device and New plan use the shared login picker.
+
+Phases 2 (one way and one word: Approve and run everywhere, reasons on every disabled button,
+one glossary) and 3 (next steps, no developer talk) follow.

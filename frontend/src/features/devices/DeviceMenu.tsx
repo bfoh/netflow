@@ -12,7 +12,7 @@ import { useAction } from '../../hooks/queries';
 import { api, sshOpened } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import { factLabel, MAIN_FACTS } from '../../services/labels';
-import { showError, showSuccess } from '../../services/notify';
+import { reportResult, showError, showSuccess } from '../../services/notify';
 import type { Device } from '../../types/api';
 import { paths } from '../../paths';
 import { connectionOf, waysOf } from './connection';
@@ -43,8 +43,10 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   const waiting = useRef<number | null>(null);
   useEffect(() => () => { if (waiting.current) window.clearInterval(waiting.current); }, []);
 
-  const run = useAction(({ op }: { op: string }) => api.runOperation(device.id, op),
-    (r) => (r.status === 'success' ? `${device.name}: ${r.message || 'done'}` : `${device.name}: ${r.message}`));
+  // Green only when it worked; red with the reason and what to do otherwise (D-139).
+  const run = useAction(({ op }: { op: string }) => api.runOperation(device.id, op), undefined);
+  const runOp = (op: string) => run.mutate({ op }, { onSuccess: (r) => reportResult(device.name, r,
+    op === 'backup_configuration' ? `${device.name}: backed up. The backup is on its device page, Files tab.` : undefined) });
   const check = useAction(async () => {
     const r = await api.runOperation(device.id, 'get_facts');
     if (r.status !== 'success') throw new Error(r.message);
@@ -99,13 +101,13 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
             {ways.length > 1 ? `Copy ${w.via} address` : 'Copy address'}</Menu.Item>)}
           <Menu.Divider />
           <Menu.Item leftSection={<IconInfoCircle size={14} />} onClick={() => check.mutate(undefined, { onSuccess: setInfo })}>Read information</Menu.Item>
-          <Menu.Item leftSection={<IconPlugConnected size={14} />} onClick={() => run.mutate({ op: 'check_reachability' })}>Test connection</Menu.Item>
+          <Menu.Item leftSection={<IconPlugConnected size={14} />} onClick={() => runOp('check_reachability')}>Test connection</Menu.Item>
           {can(device, 'supports_service_discovery') && <Menu.Item leftSection={<IconListSearch size={14} />} onClick={servicesWindow.open}>
             Find its management services…</Menu.Item>}
           {ways.length > 0 && <Menu.Item leftSection={<IconActivity size={14} />} onClick={waitUntilAnswers}>Wait until it answers</Menu.Item>}
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping…</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconRoute size={14} />}>Traceroute…</Menu.Item>
-          <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => run.mutate({ op: 'backup_configuration' })}>Back up now</Menu.Item>
+          <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => runOp('backup_configuration')}>Back up now</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'files')} leftSection={<IconFileText size={14} />}>Files and compare</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'log')} leftSection={<IconActivity size={14} />}>Device log</Menu.Item>
           <Menu.Label>Changes the device (approved plan)</Menu.Label>

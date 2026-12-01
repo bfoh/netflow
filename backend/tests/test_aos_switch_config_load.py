@@ -383,7 +383,7 @@ def test_existing_certificate_is_fine(rig):
 
 def test_no_subject_means_a_warning_and_nothing_sent(rig):
     r = rig.driver.prepare_before_apply(sample(), ApplyMode.REPLACE, {})
-    assert r is not None and r.ok and "no certificate subject" in r.message
+    assert r is not None and r.ok and "certificate answers are not set" in r.message
     assert "Create it by hand" in r.data["warnings"][0]
     assert not [c for c in rig.switch.commands if not c.startswith("show")]
 
@@ -449,10 +449,14 @@ def test_api_https_only_file_needs_the_certificate_subject(api):
     r = client.post(f"/api/deployments/{dep['id']}/execute")
     assert r.status_code == 409, r.text
     assert "without an HTTPS certificate" in r.json()["error"]
-    assert "Settings → For all systems → HTTPS certificate" in r.json()["error"]
+    assert "Settings → Certificate" in r.json()["error"]
     assert not any(c.startswith("copy") for c in switch.commands)  # nothing was sent
     refused = client.post(f"/api/projects/{pid}/deployments", json=plan)
     assert refused.status_code == 409 and "set it first" in refused.json()["error"]
+    # D-139: the file's report says so before a plan is made, with where it is set.
+    report = client.get(f"/api/configs/{v['id']}").json()["inspection"]
+    assert [(m["name"], m["where"], m["tab"]) for m in report["missing_settings"]] == [
+        ("certificate_subject", "Settings → Certificate", "certificate")]
 
 
 def test_api_the_certificate_for_all_systems_serves_a_system_without_its_own(api):

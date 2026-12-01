@@ -1,6 +1,8 @@
 # Development Status
 
-_Last updated: 2026-12-01 — v104, Add device takes a console-only modem without an address
+_Last updated: 2026-12-01 — v105, workflow audit phase 1: every missing file or setting comes
+with the way to fix it before the click (Generate from the team's template wherever a file is
+missing, readiness checks, failures in red, real place names; D-139). v104, Add device takes a console-only modem without an address
 and says what is missing (D-138). 2026-11-30 — v103, the modem's SSH window allows the ssh-rsa host key its unit
 offers (D-137). v102, an SSH window that cannot connect keeps its last message,
 and UNDM checks the SSH port before opening it (D-136). v101, each device is reached at its network address (through the BFW)
@@ -160,6 +162,11 @@ secondary flash done once on a new unit (2026-11-19/23); file load: **succeeded 
 FortiGate 101F staging.
 
 ## Next milestone
+**v105 on the bench**: New plan → the modem → **Generate from the team's template** → Check and
+preview; the BBU's Files tab (Generate, Import, no Intended settings). Then phases 2 and 3 of
+the workflow audit (D-139): Approve and run everywhere, reasons on every disabled button, one
+glossary; next steps after each action, no developer talk.
+
 **v103 on the bench**: the modem's **SSH** button should reach its password prompt (D-137);
 if the window stops at another "no matching …" line, send it.
 

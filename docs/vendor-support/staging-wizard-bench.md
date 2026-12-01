@@ -44,6 +44,18 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v105: no dead ends (D-139)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. **New plan** → your system → tick the modem: its row offers **Generate from the team's
+   template (zone N, B number)** and **Import a file…**. Generate; the file is chosen. The grey
+   **Check and preview** says what is still missing (a file, a login after loading, the safety
+   switch, a setting with a link to where it is set).
+3. The **BBU** cannot be ticked there (staged by hand) and says so. Its device page → **Files**:
+   Generate (its SCF) and Import; there is no Intended settings tab for the team's devices.
+4. Device menu → **Test connection** on a device without its login, or that does not answer:
+   the message is red and says what to do.
+5. Send a screenshot of anything that still leaves you asking what to do.
+
 ## What is new in v103: the modem's SSH window (D-137)
 1. Run the updater; restart the backend (no database change).
 2. The modem → **SSH**: the window should ask for the password (the modem offers only the

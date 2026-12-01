@@ -7,6 +7,7 @@ import { EnvironmentBadge, StateBadge } from '../../components/Badges';
 import { useAction } from '../../hooks/queries';
 import { useConfirm } from '../../hooks/useConfirm';
 import { api, type Reachability } from '../../services/api';
+import { showError, showSuccess } from '../../services/notify';
 import { DeviceMenu } from './DeviceMenu';
 import { openDeviceMenu } from './openDeviceMenu';
 import { ReachDot } from './ReachDot';
@@ -49,18 +50,31 @@ export function DeviceTable({ devices, showProject, projectNames, selected: oute
   const sel = selected.filter((id) => ids.has(id));
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
+  // Every device is tried; the result names those that did not work and why (D-139).
   const bulk = useAction(async ({ op, targets }: { op: string; targets: string[] }) => {
-    const results: (OperationResult | { status: string })[] = [];
+    const results: { name: string; status: string; message?: string }[] = [];
     for (const id of targets) {
-      if (op === 'generate') {
-        const r = await api.generateConfig(id);
-        results.push({ status: r.ok ? 'success' : 'failed' });
-      } else {
-        results.push(await api.runOperation(id, op));
+      const name = devices.find((d) => d.id === id)?.name ?? id;
+      try {
+        if (op === 'generate') {
+          const r = await api.generateConfig(id);
+          results.push({ name, status: r.ok ? 'success' : 'failed', message: r.ok ? '' : 'its Intended settings have errors' });
+        } else {
+          const r: OperationResult = await api.runOperation(id, op);
+          results.push({ name, status: r.status, message: r.message });
+        }
+      } catch (e) {
+        results.push({ name, status: 'failed', message: (e as Error).message });
       }
     }
     return results;
-  }, (rs) => `${rs.filter((r) => r.status === 'success').length} of ${rs.length} succeeded`);
+  }, undefined);
+  const reportBulk = (rs: { name: string; status: string; message?: string }[]) => {
+    const bad = rs.filter((r) => r.status !== 'success');
+    if (bad.length === 0) showSuccess(`Done for all ${rs.length}: ${rs.map((r) => r.name).join(', ')}`);
+    else showError(bad.map((r) => `${r.name}: ${r.message || r.status}`).join('\n'),
+      `${rs.length - bad.length} of ${rs.length} worked`);
+  };
 
   const [ask, confirmDialog] = useConfirm();
   const remove = useAction(async (targets: Device[]) => {
@@ -91,7 +105,7 @@ export function DeviceTable({ devices, showProject, projectNames, selected: oute
       void navigate(paths.planNew({ system: [...projects][0], devices: sel.join(',') }));
       return;
     }
-    bulk.mutate({ op: action, targets: sel });
+    bulk.mutate({ op: action, targets: sel }, { onSuccess: reportBulk });
   };
   const multiProject = action === 'deploy'
     && new Set(devices.filter((d) => sel.includes(d.id)).map((d) => d.project_id)).size > 1;

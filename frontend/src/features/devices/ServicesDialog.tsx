@@ -60,7 +60,7 @@ export function ServicesDialog({ device, opened, onClose }: { device: Device; op
               <Text size="sm">UNDM logs in once with the login you choose and reads what it announces: its capabilities and YANG
                 modules. It sends no request. A refused login is not tried again, so the account cannot be locked by UNDM.</Text>
               <LoginSelect projectId={device.project_id} label="Login to read it with" value={login} onChange={setLogin}
-                description="A login of this system or for all systems, kept in Windows Credential Manager (Logins tab of the system page)." />
+                description="A login of this system or for all systems (Settings → Logins), kept in Windows Credential Manager." />
               <Group justify="flex-end">
                 <ReasonButton leftSection={<IconPlugConnected size={16} />} loading={hello.isPending} disabled={!login}
                   reason={!login ? 'Choose a login first.' : null}

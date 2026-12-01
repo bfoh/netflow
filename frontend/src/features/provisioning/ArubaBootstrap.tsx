@@ -11,6 +11,7 @@ import { DialogError } from '../../components/ConfirmDialog';
 import { Notice, type NoticeKind } from '../../components/Notice';
 import { SafetyHint } from '../../components/SafetyHint';
 import { useAction, useCredentialRefs, useLoginDefaults, usePolicy, useSerialPorts } from '../../hooks/queries';
+import { LoginSelect } from '../logins/LoginSelect';
 import { paths } from '../../paths';
 import { api } from '../../services/api';
 import { downloadText } from '../../services/format';
@@ -72,7 +73,6 @@ export function ArubaBootstrap({ device, simulated, back }: {
   const complete = !!profile.vlan_id && !!profile.vlan_name && !!profile.untagged_port && /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(profile.address);
   const save = useAction(() => api.updateDevice(device.id, { bootstrap_profile: profile }), 'Console setup settings saved');
   const chooseOwn = useAction((ref: string | null) => api.updateDevice(device.id, { credential_ref_id: ref }), 'Approved login chosen');
-  const loginOptions = (refs.data ?? []).map((r) => ({ value: r.id, label: r.name }));
   const doPreview = useAction(() => api.bootstrapPreview(device.id, profile));
   const run = useAction(() => api.consoleBootstrap(device.id, {
     serial_port: serialPort!, baudrate: Number(baud), profile, confirm_device_name: confirm,
@@ -184,13 +184,13 @@ export function ArubaBootstrap({ device, simulated, back }: {
           <Card withBorder padding="sm">
             <Stack gap={6}>
               <Text size="sm" fw={600}>Logins</Text>
-              <Select label="Login it has now" clearable data={loginOptions} value={currentLogin}
+              <LoginSelect projectId={device.project_id} label="Login it has now" maw={9999} value={currentLogin}
                 description="Factory or preconfigured login. Leave empty for a new switch. UNDM uses it if the approved login is refused, and for an erase."
-                placeholder={refs.data?.length ? 'Choose its current login' : "Add it on the system's Logins tab"}
+                placeholder="Choose its current login"
                 onChange={(v) => { setCurrentLogin(v); setSeen(null); setEraseOk(false); }} />
-              <Select label="Approved login (its login after the setup)" data={loginOptions} value={device.credential_ref_id}
-                description="Set on a new or erased switch; saved as this device's login."
-                placeholder="Choose the approved login" onChange={(v) => chooseOwn.mutate(v)} />
+              <LoginSelect projectId={device.project_id} label="Approved login (its login after the setup)" maw={9999} clearable={false}
+                value={device.credential_ref_id} description="Set on a new or erased switch; saved as this device's login."
+                placeholder="Choose the approved login" onChange={(v) => { if (v) chooseOwn.mutate(v); }} />
               {ownProblem && <Notice kind="error" compact>{ownProblem} Choose the approved login here.</Notice>}
             </Stack>
           </Card>

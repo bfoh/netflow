@@ -3,7 +3,7 @@ import { IconFlask } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import { DialogError } from '../../components/ConfirmDialog';
-import { useAction, useCredentialRefs, useDeviceModels, useDrivers } from '../../hooks/queries';
+import { useAction, useDeviceModels, useDrivers } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { DeviceInput } from '../../types/api';
 import { driverLabel } from '../../services/labels';
@@ -12,6 +12,7 @@ import { ROLES } from '../stage/roles';
 import { Notice } from '../../components/Notice';
 import { Hint } from '../../components/Hint';
 import { ReasonButton } from '../../components/ReasonButton';
+import { LoginSelect } from '../logins/LoginSelect';
 
 const PROTOCOLS = [
   { value: 'ssh', label: 'SSH' }, { value: 'https_api', label: 'HTTPS API' },
@@ -25,7 +26,6 @@ export function AddDeviceModal({ projectId, opened, onClose }:
   { projectId: string; opened: boolean; onClose: () => void }) {
   const models = useDeviceModels();
   const drivers = useDrivers();
-  const refs = useCredentialRefs(projectId);
   const [modelId, setModelId] = useState<string | null>(null);
   const [kind, setKind] = useState<'simulated' | 'real'>('simulated');
   const [credentialRef, setCredentialRef] = useState<string | null>(null);
@@ -100,9 +100,7 @@ export function AddDeviceModal({ projectId, opened, onClose }:
           <TextInput label="Site" value={form.site} onChange={set('site')} />
           <TextInput label="Rack / physical location" value={form.rack_location} onChange={set('rack_location')} />
           {kind === 'real' && (
-            <Select label="Login" clearable
-              placeholder={refs.data?.length ? 'Choose a login' : 'Add one on the Logins tab first'}
-              data={(refs.data ?? []).map((r) => ({ value: r.id, label: r.name }))} value={credentialRef} onChange={setCredentialRef} />
+            <LoginSelect projectId={projectId} label="Login" maw={9999} value={credentialRef} onChange={setCredentialRef} />
           )}
         </SimpleGrid>
         <Textarea label="Notes" autosize minRows={2} value={form.notes} onChange={set('notes')} />

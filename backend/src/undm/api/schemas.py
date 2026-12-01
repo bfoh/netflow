@@ -431,6 +431,15 @@ class SecretSlotOut(ORM):
     line: int
 
 
+class MissingSettingOut(BaseModel):
+    """A setting the file requires that is not set yet, and where it is set (D-139)."""
+
+    name: str
+    why: str
+    where: str
+    tab: str = ""
+
+
 class ConfigFileReportOut(ORM):
     """What an imported file is, worked out offline (never contains secret values)."""
 
@@ -442,6 +451,7 @@ class ConfigFileReportOut(ORM):
     problems: list[str]
     blocked_reason: str
     secret_slots: list[SecretSlotOut] = []
+    missing_settings: list[MissingSettingOut] = []
 
 
 class ConfigVersionFull(ConfigVersionOut):

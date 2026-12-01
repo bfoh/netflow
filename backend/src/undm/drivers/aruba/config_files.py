@@ -227,14 +227,14 @@ def inspect_aos_switch_file(text: str) -> ConfigFileReport:
                      + (" (the file's own comments say to create it before loading)"
                         if any(ln.startswith(";") and "certificate" in ln.lower()
                                for ln in f.lines) else "")
-                     + ". UNDM creates it before loading from the project's certificate "
-                       "subject (Project settings), which must be set.")
+                     + ". UNDM creates it before loading from the HTTPS certificate "
+                       "answers (Settings → Certificate), which must be set.")
         # The switch keeps its old configuration if the certificate is missing (team, web
         # page; bench 2026-11-23: three loads without it came back unchanged).
         required["certificate_subject"] = (
             "The file makes the web interface HTTPS-only, and the switch does not take it "
             "without an HTTPS certificate. UNDM creates the certificate before loading from "
-            "the project's certificate subject")
+            "the HTTPS certificate answers")
     if "no tftp client" in stmts:
         notes.append("The file switches off the switch's TFTP client: once it is active, the "
                      "switch can no longer fetch firmware or files by TFTP. Upgrade the "

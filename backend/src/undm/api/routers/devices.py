@@ -22,6 +22,7 @@ from undm.api.schemas import (
     GenerateOut,
     IntentIn,
     IssueOut,
+    MissingSettingOut,
     NetconfHelloIn,
     NetworkAddressIn,
     OperationOut,
@@ -175,6 +176,10 @@ def _full(session: Session, version: ConfigVersion,
     report = svc.inspect_config(session, version, registry)
     if report is not None:
         out.inspection = ConfigFileReportOut.model_validate(report)
+        device = session.get(Device, version.device_id)
+        if device is not None:
+            out.inspection.missing_settings = [
+                MissingSettingOut(**m) for m in svc.missing_settings(session, device, report)]
     return out
 
 

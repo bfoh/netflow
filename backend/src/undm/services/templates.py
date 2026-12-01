@@ -330,7 +330,7 @@ def files_zip(session: Session, actor: str, zone: int, system: str | None = None
     has its login chosen: its password comes from that login."""
     templates = current(session)
     if not templates:
-        raise NotFoundError("No templates yet: import them in Settings → For all systems")
+        raise NotFoundError("No templates yet: import them in Settings → Templates")
     sys_ref = _parse(system)
     buf = io.BytesIO()
     names: list[str] = []
@@ -397,7 +397,7 @@ def generate_files(session: Session, registry: DriverRegistry, actor: str, proje
     missing = [ROLES[_role(r)] for r in assignments if r not in templates]
     if missing:
         raise ConflictError("No template yet for: " + ", ".join(missing)
-                            + ". Import it in Settings → For all systems.")
+                            + ". Import it in Settings → Templates.")
     made: list[Generated] = []
     for role, device_id in assignments.items():
         device = session.get(Device, device_id)

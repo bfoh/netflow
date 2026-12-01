@@ -56,7 +56,7 @@ test('create project, add devices, generate, deploy (simulated), audit', async (
   await page.getByRole('button', { name: 'Save intent' }).click();
   await expect(page.getByText('Intent saved').last()).toBeVisible();
   await page.getByRole('tab', { name: 'Files' }).click();
-  await page.getByRole('button', { name: 'Generate configuration' }).click();
+  await page.getByRole('button', { name: 'Make from its Intended settings' }).click();
   await expect(page.getByText('Validation passed')).toBeVisible();
   await expect(page.getByText('interface vlan 99')).toBeVisible();
 
@@ -71,7 +71,7 @@ test('create project, add devices, generate, deploy (simulated), audit', async (
   await page.getByRole('button', { name: 'Save intent' }).click();
   await expect(page.getByText('Intent saved').last()).toBeVisible();
   await page.getByRole('tab', { name: 'Files' }).click();
-  await page.getByRole('button', { name: 'Generate configuration' }).click();
+  await page.getByRole('button', { name: 'Make from its Intended settings' }).click();
   await expect(page.getByText(`set hostname "fw-${suffix}"`)).toBeVisible();
 
   // 11. simulated deployment plan with both devices

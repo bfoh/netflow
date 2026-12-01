@@ -10,7 +10,8 @@ import { DialogError } from '../../components/ConfirmDialog';
 import { Hint } from '../../components/Hint';
 import { Notice, type NoticeKind } from '../../components/Notice';
 import { SafetyHint } from '../../components/SafetyHint';
-import { useAction, useCredentialRefs, usePolicy, useSerialPorts } from '../../hooks/queries';
+import { useAction, usePolicy, useSerialPorts } from '../../hooks/queries';
+import { LoginSelect } from '../logins/LoginSelect';
 import { api } from '../../services/api';
 import { downloadText } from '../../services/format';
 import type { BootstrapResult, Device } from '../../types/api';
@@ -61,7 +62,6 @@ export function ModemFirstAccess({ device, simulated, back }: {
 }) {
   const ports = useSerialPorts();
   const policy = usePolicy();
-  const refs = useCredentialRefs(device.project_id);
   const [serialPort, setSerialPort] = useState<string | null>(simulated ? 'SIMULATED' : null);
   const [baud, setBaud] = useState('115200');
   const [result, setResult] = useState<BootstrapResult | null>(null);
@@ -83,10 +83,9 @@ export function ModemFirstAccess({ device, simulated, back }: {
     <Stack>
       <Card withBorder>
         <Title order={2} mb="xs">1 · Its login after the first access</Title>
-        <Select label="Approved login (user name admin)" w="100%" maw={380} clearable
+        <LoginSelect projectId={device.project_id} label="Approved login (user name admin)"
           description="Its password becomes the modem's admin password. The modem refuses a password it finds too simple."
-          placeholder={refs.data?.length ? 'Choose the approved login' : "Add it on the system's Logins tab, or in Settings → Logins"}
-          data={(refs.data ?? []).map((r) => ({ value: r.id, label: r.name }))}
+          placeholder="Choose the approved login"
           value={device.credential_ref_id} onChange={(v) => chooseLogin.mutate(v)} />
         {before && <Notice kind="error" compact mt="sm">{before.replace('Before you run: ', '')}</Notice>}
       </Card>

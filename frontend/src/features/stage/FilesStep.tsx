@@ -14,6 +14,8 @@ import type { Device, FirmwareImage, Project } from '../../types/api';
 import { LoginSelect } from '../logins/LoginSelect';
 import { keptPreviousLogin, type Choice, type Choices, EMPTY_CHOICE, planSteps } from './choices';
 import { GeneratePanel } from './GeneratePanel';
+import { FileSource } from '../files/FileSource';
+import { TEMPLATE_ROLES } from './zone';
 import { roleDefaults, type Role } from './roles';
 import { EmptyState } from '../../components/EmptyState';
 
@@ -174,6 +176,19 @@ function DeviceFiles({ role, device, choice, onChange }: { role: Role; device: D
             </Group>
           )}
         </Stack>}
+        {hasFile && !(choice.baseId || choice.siteId || choice.fileId) && (
+          // The same "Generate from the team's template" as on the device's Files tab (D-139):
+          // made here for this device alone and chosen below.
+          <FileSource device={device} compact generateOnly onMade={(m) => {
+            if (!Array.isArray(m)) return;
+            const next: Partial<Choice> = {};
+            for (const g of m) {
+              const slot = TEMPLATE_ROLES.find((t) => t.role === g.role)?.slot;
+              if (slot) next[slot] = g.version_id;
+            }
+            set(next);
+          }} />
+        )}
         {role.steps.includes('base') && (
           <FilePick device={device} label="Base file" description="The full backup restored first (complete file)." logins={logins}
             value={choice.baseId} onChange={(v) => set({ baseId: v })} />

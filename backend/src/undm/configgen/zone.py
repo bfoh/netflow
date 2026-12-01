@@ -284,8 +284,8 @@ def render(template: str, zone: int, system: SystemRef | None = None,
 _MISSING = {
     SYS: "This template needs the system (e.g. B007): set it in Stage a system, step 1",
     SYS3: "This template needs the system (e.g. B007): set it in Stage a system, step 1",
-    "${pci": "This template needs the cells' PCIs: import the PCI table in Settings → For "
-             "all systems, with this system in it",
+    "${pci": "This template needs the cells' PCIs: import the PCI table in Settings → "
+             "Templates, with this system in it",
     SECRET: "This file sets the modem's admin password: choose the modem's login first",
     STAMP: "This template's file name needs a time stamp",
 }
