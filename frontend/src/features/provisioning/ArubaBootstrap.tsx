@@ -163,9 +163,9 @@ export function ArubaBootstrap({ device, simulated, back }: {
           <Text size="sm" fw={600}>Console transcript</Text>
           <Code block mah={360} style={{ overflow: 'auto', fontSize: 11 }}>{result.transcript}</Code>
           <Group mt="xs">
-            <CopyButton value={result.sanitized_transcript}>{({ copied, copy }) => <Button size="xs" variant="default" onClick={copy}>{copied ? 'Copied' : 'Copy sanitized transcript'}</Button>}</CopyButton>
+            <CopyButton value={result.sanitized_transcript}>{({ copied, copy }) => <Button size="xs" variant="default" onClick={copy}>{copied ? 'Copied' : 'Copy the console log (passwords masked)'}</Button>}</CopyButton>
             <Button size="xs" variant="default" leftSection={<IconDownload size={14} />}
-              onClick={() => downloadText('undm-console-bootstrap-sanitized.txt', result.sanitized_transcript)}>Download sanitized transcript</Button>
+              onClick={() => downloadText('undm-console-setup-log.txt', result.sanitized_transcript)}>Download the console log (passwords masked)</Button>
             {(result.status === 'bootstrapped' || result.status === 'already_configured') && (
               back
                 ? <Button size="xs" onClick={back.onClick}>{back.label}</Button>

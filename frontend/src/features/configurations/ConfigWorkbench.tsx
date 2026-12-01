@@ -45,6 +45,11 @@ function FileReport({ report }: { report: ConfigInspection }) {
   );
 }
 
+/** Where in the Intended settings a check refers to, in words: "interfaces[0].address" → "interfaces 1, address" (D-142). */
+function settingWords(path: string): string {
+  return path.replace(/\[(\d+)\]/g, (_, n: string) => ` ${Number(n) + 1}`).split('.').join(', ').replaceAll('_', ' ');
+}
+
 /** Generate, preview, validate and compare configuration versions for one device. */
 export function ConfigWorkbench({ device, initialVersion = null }: { device: Device; initialVersion?: string | null }) {
   const versions = useConfigs(device.id);
@@ -83,7 +88,7 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
       )}
       {issues && issues.length > 0 && (
         <Notice kind={issues.some((i) => i.severity === 'error') ? 'error' : 'caution'} title="Validation results">
-          <List size="sm">{issues.map((i, n) => <List.Item key={n}><b>{i.severity}</b> {i.path && <code>{i.path}</code>} — {i.message}</List.Item>)}</List>
+          <List size="sm">{issues.map((i, n) => <List.Item key={n}><b>{i.severity === 'error' ? 'Error' : 'Warning'}</b>{i.path ? ` (${settingWords(i.path)})` : ''}: {i.message}</List.Item>)}</List>
         </Notice>
       )}
       {issues && issues.length === 0 && <Notice kind="success" title="Validation passed">No errors or warnings.</Notice>}

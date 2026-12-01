@@ -13,6 +13,7 @@ import { planKind } from '../services/labels';
 import { useAllDeployments, useAllDevices, useProjects } from '../hooks/queries';
 import type { DeploymentSummary, Project } from '../types/api';
 import { paths } from '../paths';
+import { WIZARD_STEPS } from '../features/stage/staging';
 
 function Stat({ label, value, hint, to }: { label: string; value: number | string; hint?: string; to: string }) {
   return (
@@ -47,7 +48,7 @@ function ContinueStaging({ systems }: { systems: Project[] }) {
       <Group justify="space-between" wrap="wrap">
         <div>
           <Title order={2}>Continue staging {p.name}</Title>
-          <Text size="sm" c="dimmed">Where you left it: step {step + 1} of 5.</Text>
+          <Text size="sm" c="dimmed">Where you left it: step {step + 1} of {WIZARD_STEPS.length}, {WIZARD_STEPS[step] ?? ''}.</Text>
         </div>
         <Button component={Link} to={paths.stage(p.id, step)} leftSection={<IconListCheck size={16} />}>Continue</Button>
       </Group>
@@ -77,8 +78,8 @@ export function DashboardPage() {
       <SimpleGrid cols={{ base: 2, md: 4 }} mb="lg">
         <Stat label="Systems" value={systems.length} to={paths.systems} />
         <Stat label="Devices" value={d.length} hint={`${d.filter((x) => x.last_connection_at).length} reached at least once`} to={paths.devices} />
-        <Stat label="Waiting for you" value={waiting.length} hint="to approve, run or check" to={paths.plans} />
-        <Stat label="Needs attention" value={attention.length} hint="a device may be half-changed" to={paths.plans} />
+        <Stat label="Waiting for you" value={waiting.length} hint="to approve, run or check" to={paths.plansShowing('waiting')} />
+        <Stat label="Needs attention" value={attention.length} hint="a device may be half-changed" to={paths.plansShowing('attention')} />
       </SimpleGrid>
       {waiting.length > 0 && (
         <Card withBorder mb="lg">
@@ -88,7 +89,9 @@ export function DashboardPage() {
               <Group key={x.id} justify="space-between" wrap="nowrap">
                 <Group gap="xs" wrap="nowrap">
                   {x.state === 'recovery_required' && <IconAlertTriangle size={16} color="var(--mantine-color-red-6)" aria-label="Needs attention" />}
-                  <Anchor component={Link} to={paths.plan(x.id)} size="sm">{planKind(x)}</Anchor>
+                  {/* A staging step opens its staging plan, which leads back to Stage a system (D-142). */}
+                  <Anchor component={Link} to={x.staging_id ? paths.staging(x.staging_id) : paths.plan(x.id)} size="sm">
+                    {x.staging_id ? `Staging plan, step ${x.staging_step ?? '?'}: ${planKind(x)}` : planKind(x)}</Anchor>
                   <Text size="sm" c="dimmed">{projectName.get(x.project_id) ?? ''}</Text>
                 </Group>
                 <Group gap="xs" wrap="nowrap">
@@ -123,7 +126,7 @@ export function DashboardPage() {
         </Card>
         <Card withBorder>
           <Title order={2} mb="xs">Systems</Title>
-          {systems.length === 0 ? <Text c="dimmed" size="sm">No systems yet. <Anchor component={Link} to={paths.systems}>Create one</Anchor>.</Text> : (
+          {systems.length === 0 ? <Text c="dimmed" size="sm">No systems yet. <Anchor component={Link} to={paths.stage()}>Stage a system</Anchor> to make the first one.</Text> : (
             <Stack gap={6}>
               {systems.map((p) => {
                 const mine = d.filter((x) => x.project_id === p.id);

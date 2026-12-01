@@ -82,8 +82,9 @@ export function TroubleshootPanel({ device }: { device: Device }) {
         {sources.length === 1 ? <Hint mt="sm">From the BFW or this device: when its driver has a documented ping command
           (<Anchor component={Link} to={paths.settings('about')} size="xs">Settings → About</Anchor> lists the drivers).</Hint>
           : source !== 'pc' && from && from.environment !== 'simulated' && (from.environment === 'production' || from.network_address)
-          && <Hint mt="sm">From a device, UNDM logs in to it. At its network address (or as a production device) that login needs the
-          start-up setting UNDM_ALLOW_PRODUCTION_READ_ONLY (the In the network tab shows the line); else UNDM uses its bench address.</Hint>}
+          && <Hint mt="sm">From a device, UNDM logs in to it. At its network address (or as a production device) that login needs
+          “Log in to production devices” (<Anchor component={Link} to={paths.settings('safety')} size="xs">Settings → Safety</Anchor>);
+          else UNDM uses its bench address.</Hint>}
         <DialogError error={ping.error ?? trace.error} />
       </Card>
 

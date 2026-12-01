@@ -1,5 +1,6 @@
 import { Anchor, Card, Group, Select, Stack, Text, Title } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { EnvironmentBadge } from '../../components/Badges';
@@ -16,15 +17,21 @@ import { LoginSelect } from '../logins/LoginSelect';
 import { deviceInputFor, type Role, type RoleKey, roleName, ROLES } from './roles';
 import { ReasonButton } from '../../components/ReasonButton';
 
-/** Which login a device of each role uses at the start of its plan. */
-const LOGIN_HINT: Record<RoleKey, string> = {
-  firewall: 'The approved login. On a new unit, the first login step sets it.',
-  blackbox: 'New unit: admin with no password. In step 2 choose the approved login as "Login after loading".',
-  aruba_a: 'The approved login. Preconfigured switch: the console setup erases it first with its current login (add that login too).',
-  aruba_b: 'The approved login. Preconfigured switch: the console setup erases it first with its current login (add that login too).',
-  modem: 'The approved login, user name admin: its first access gives the modem this password. The modem refuses a password it finds too simple.',
-  bbu: 'No login in UNDM: UNDM never logs in to the BBU. Its portal login is typed by the person in the browser.',
-};
+/** Which login a device of each role uses at the start of its plan, with the places named as links. */
+function loginHint(key: RoleKey, projectId: string): ReactNode {
+  const logins = <Anchor component={Link} to={paths.settings('logins')} size="xs">Settings → Logins</Anchor>;
+  const step2 = <Anchor component={Link} to={paths.stage(projectId, 1)} size="xs">step 2</Anchor>;
+  const aruba = <>The approved login. Preconfigured switch: the console setup erases it first with its current login (add that
+    login too, in {logins}).</>;
+  return {
+    firewall: 'The approved login. On a new unit, the first login step sets it.',
+    blackbox: <>New unit: admin with no password. In {step2} choose the approved login as “Login after loading”.</>,
+    aruba_a: aruba,
+    aruba_b: aruba,
+    modem: 'The approved login, user name admin: its first access gives the modem this password. The modem refuses a password it finds too simple.',
+    bbu: 'No login in UNDM: UNDM never logs in to the BBU. Its portal login is typed by the person in the browser.',
+  }[key];
+}
 
 /** One role of Stage a system step 1: its device and login, or one button that adds it with
  *  the bench defaults (D-121). */
@@ -75,8 +82,8 @@ export function RoleCard({ role, device, projectId, systemName, simulated, devic
           </Group>
           <DialogError error={choose.error} />
           {role.guided
-            ? <Text size="xs" c="dimmed">{LOGIN_HINT[role.key]}</Text>
-            : <LoginSelect projectId={projectId} maw={420} description={LOGIN_HINT[role.key]}
+            ? <Text size="xs" c="dimmed">{loginHint(role.key, projectId)}</Text>
+            : <LoginSelect projectId={projectId} maw={420} description={loginHint(role.key, projectId)}
               value={device.credential_ref_id} onChange={(v) => setLogin.mutate(v)} />}
           {team.length > 0 && (
             // Its file, made right here from the team's template (D-140), or imported.

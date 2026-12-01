@@ -73,8 +73,8 @@ export function CredentialsPanel({ projectId }: { projectId?: string }) {
               {(refs.data ?? []).map((r) => (
                 <Table.Tr key={r.id}>
                   <Table.Td>{r.name}{projectId && r.shared && <Tag ml="xs" size="xs" tone="neutral">all systems</Tag>}</Table.Td>
-                  <Table.Td>{r.provider === 'keyring' ? 'Credential Manager' : `environment (${r.locator})`}</Table.Td>
-                  <Table.Td>{r.has_secret === null ? <Tag tone="warning">store unavailable</Tag>
+                  <Table.Td>{r.provider === 'keyring' ? 'Windows Credential Manager' : 'Set when UNDM starts (not changeable here)'}</Table.Td>
+                  <Table.Td>{r.has_secret === null ? <Tag tone="warning">cannot be read now</Tag>
                     : r.has_secret ? <Tag tone="success">yes</Tag> : <Tag tone="neutral">no</Tag>}</Table.Td>
                   <Table.Td>
                     {projectId && r.shared ? <Anchor component={Link} to={paths.settings('logins')} size="xs">In Settings</Anchor> : <Group gap={4}>
@@ -87,7 +87,7 @@ export function CredentialsPanel({ projectId }: { projectId?: string }) {
                   </Table.Td>
                 </Table.Tr>
               ))}
-              {refs.data?.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" p="md">{projectId ? 'No logins yet. Add the factory login and your approved login.' : 'No logins for all systems yet. Add the approved, factory and FortiGate base logins and the tunnel key.'}</Text></Table.Td></Table.Tr>}
+              {refs.data?.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center" p="md">{projectId ? <>No logins of this system only. Most logins are shared by every system: <Anchor component={Link} to={paths.settings('logins')} size="sm">Settings → Logins</Anchor>.</> : 'No logins for all systems yet. Add the approved, factory and FortiGate base logins and the tunnel key.'}</Text></Table.Td></Table.Tr>}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>

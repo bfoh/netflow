@@ -48,7 +48,7 @@ def create_project(body: ProjectIn, session: SessionDep, actor: ActorDep) -> Pro
     try:
         session.flush()
     except IntegrityError as e:
-        raise ConflictError(f"A project named {body.name!r} already exists") from e
+        raise ConflictError(f"A system named {body.name!r} already exists") from e
     audit.record(session, actor, "project.create", "project", p.id, details={"name": p.name})
     return p
 

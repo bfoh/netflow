@@ -128,7 +128,7 @@ def through_bfw(device: Device, registry: DriverRegistry) -> str | None:
         return "No network address."
     gateway = default_gateway(project)
     if gateway is None:
-        return "Choose the system's BFW on its In the network tab first."
+        return "Choose the system's BFW first (In the network tab, BFW)."
     nets = bfw_networks(session, project, registry)
     if not nets:
         return (f"UNDM reads no networks from {gateway.name}'s file, so it cannot tell that "
@@ -214,7 +214,7 @@ def reach_of(device: Device, registry: DriverRegistry, via: Via | None = None, *
     if via is not None:
         options = [r for r in options if r.via == via]
     if not options:
-        what = f" with {need.value.removeprefix('supports_').replace('_', ' ')}" if need else ""
+        what = " for this" if need else ""
         return Reach(via or "bench", "", device.management_port, device.driver_id,
                      f"UNDM has no way to reach {device.name}{what}"
                      + (f" at its {via} address" if via else ""))

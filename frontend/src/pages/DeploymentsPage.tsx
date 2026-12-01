@@ -345,7 +345,7 @@ export function PlansPage() {
     && (GROUPS[group] ?? GROUPS.all)(d) && (!kind || planKind({ ...d, dry_run: false }) === kind));
   return (
     <>
-      <PageHeader title="Plans" description="Every plan of every system. A plan is one approved piece of work on devices; Stage a system makes them for you."
+      <PageHeader title="Plans" description={<>Every plan of every system. A plan is one approved piece of work on devices; <Anchor component={Link} to={paths.stage()} size="sm">Stage a system</Anchor> makes them for you.</>}
         primary={<Button component={Link} to={paths.planNew(system ? { system } : {})} leftSection={<IconPlus size={16} />}>New plan</Button>} />
       <Card mb="md">
         <Group align="flex-end" wrap="wrap">
@@ -360,7 +360,7 @@ export function PlansPage() {
       {deleteDialog}
       <Card padding={0}>
         <DataTable label="Plans" loading={all.isLoading} error={all.error} rowCount={shown.length} minWidth={720}
-          empty={all.data?.length ? 'No plan matches these filters.' : 'No plans yet. Stage a system to make them.'}>
+          empty={all.data?.length ? 'No plan matches these filters.' : <>No plans yet. <Anchor component={Link} to={paths.stage()} size="sm">Stage a system</Anchor> to make them.</>}>
           <Table.Thead><Table.Tr><Table.Th>Created</Table.Th><Table.Th>System</Table.Th><Table.Th>Type</Table.Th><Table.Th>Made by</Table.Th><Table.Th>Approved by</Table.Th><Table.Th>Status</Table.Th><ActionsHeader /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {shown.map((d) => (

@@ -114,7 +114,7 @@ class FirmwareRepository:
                     raise ServiceError(_mismatch(algorithm, expected, actual, size, filename,
                                                  "Nothing was stored."))
             if self.s.scalars(select(FirmwareImage).where(FirmwareImage.sha256 == sha)).first():
-                raise ConflictError("This image file is already in the repository")
+                raise ConflictError("This image file is already on the Firmware page")
             final = self.root / f"{sha}_{_SAFE.sub('_', filename)[:120]}"
             shutil.move(tmp_name, final)
         except BaseException:
@@ -145,7 +145,8 @@ class FirmwareRepository:
             raise ServiceError("Enter the vendor's checksum")
         path = Path(img.storage_path)
         if not path.is_file():
-            raise ConflictError("Image file is missing from the repository storage")
+            raise ConflictError("The image file is missing from UNDM's firmware folder: "
+                                "upload it again")
         algorithm, expected = published
         actual = _file_digest(path, algorithm)
         if actual != expected:
@@ -180,7 +181,8 @@ class FirmwareRepository:
                     "without one (at least 10 characters)")
             img.unverified_reason = reason[:500]
         if not Path(img.storage_path).is_file():
-            raise ConflictError("Image file is missing from the repository storage")
+            raise ConflictError("The image file is missing from UNDM's firmware folder: "
+                                "upload it again")
         img.status, img.approved_by, img.approved_at = "approved", actor, datetime.now(UTC)
         audit.record(self.s, actor, "firmware.approve", "firmware_image", img.id,
                      details={"version": img.version,
@@ -200,7 +202,8 @@ class FirmwareRepository:
         used = self.s.scalars(select(DeploymentRecord.id).where(
             DeploymentRecord.firmware_image_id == img.id).limit(1)).first()
         if used:
-            raise ConflictError("Image is referenced by a firmware deployment; retire it instead")
+            raise ConflictError("Plans use this image, so it cannot be deleted: retire it "
+                                "instead (⋯ → Retire…)")
         Path(img.storage_path).unlink(missing_ok=True)
         self.s.delete(img)
         audit.record(self.s, actor, "firmware.delete", "firmware_image", image_id,

@@ -7,7 +7,7 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { PageHeader, QueryState } from '../components/Page';
 import { DeviceNode, type DeviceNodeType } from '../features/topology/DeviceNode';
@@ -15,6 +15,7 @@ import { LinkModal } from '../features/topology/LinkModal';
 import { useAction, useProjects, useTopology } from '../hooks/queries';
 import { api } from '../services/api';
 import type { Topology, TopologyLink, TopologyLinkInput } from '../types/api';
+import { paths } from '../paths';
 import { Tag } from '../components/Badges';
 import { InlineStatus } from '../components/InlineStatus';
 import { EmptyState } from '../components/EmptyState';
@@ -22,6 +23,8 @@ import { EmptyState } from '../components/EmptyState';
 const nodeTypes = { device: DeviceNode };
 const ROW: Record<string, number> = { firewall: 0, router: 1, switch: 2 };
 // Theme tokens, so the lines keep their contrast in light and dark (D-119); a problem is also dashed.
+/** How a link carries traffic, in words. */
+const LINK_MODES: Record<string, string> = { routed: 'Routed (L3)', trunk: 'Trunk', access: 'Access (one VLAN)' };
 const MODE_COLOR: Record<string, string> = { routed: 'var(--mantine-color-violet-filled)', trunk: 'var(--mantine-color-blue-filled)', access: 'var(--mantine-color-teal-filled)' };
 const PROBLEM_COLOR = 'var(--mantine-color-red-filled)';
 
@@ -119,7 +122,7 @@ function Canvas({ projectId, topo, editing, setEditing }: {
         </ReactFlow>
       </Card>
       <Group gap="md" mt={6} aria-label="Legend">
-        {Object.entries({ routed: 'Routed (L3)', trunk: 'Trunk', access: 'Access (one VLAN)' }).map(([m, label]) => (
+        {Object.entries(LINK_MODES).map(([m, label]) => (
           <Group key={m} gap={4}><span style={{ width: 18, height: 3, background: MODE_COLOR[m], display: 'inline-block' }} /><Text size="xs">{label}</Text></Group>
         ))}
         <Group gap={4}><span style={{ width: 18, height: 0, borderTop: `3px dashed ${PROBLEM_COLOR}`, display: 'inline-block' }} /><Text size="xs">Dashed: has a problem (see the list)</Text></Group>
@@ -166,7 +169,7 @@ function Side({ topo, onEdit }: { topo: Topology; onEdit?: (l: Topology['links']
                 <Table.Tr key={l.id}>
                   <Table.Td><Text size="xs">{names[l.a_device_id]}:{l.a_interface}</Text></Table.Td>
                   <Table.Td><Text size="xs">{names[l.b_device_id]}:{l.b_interface}</Text></Table.Td>
-                  <Table.Td><Text size="xs">{l.mode}{l.vlans.length ? ` ${l.vlans.join(',')}` : ''}</Text></Table.Td>
+                  <Table.Td><Text size="xs">{LINK_MODES[l.mode] ?? l.mode}{l.vlans.length ? `, VLAN ${l.vlans.join(', ')}` : ''}</Text></Table.Td>
                   {/* A link can be edited from the keyboard too, not only by clicking it on the canvas. */}
                   <Table.Td>{onEdit && <Button size="compact-xs" variant="subtle" onClick={() => onEdit(l)}
                     aria-label={`Edit link ${names[l.a_device_id]}:${l.a_interface} to ${names[l.b_device_id]}:${l.b_interface}`}>Edit</Button>}</Table.Td>
@@ -196,7 +199,8 @@ export function TopologyPage() {
       </Group>
       <QueryState isLoading={topo.isLoading} error={topo.error} />
       {topo.data && topo.data.nodes.length === 0 && (
-        <EmptyState>This system has no devices yet. Add devices on the system page first.</EmptyState>
+        <EmptyState action={projectId ? <Button component={Link} to={paths.system(projectId)}>Open the system to add devices</Button> : undefined}>
+          This system has no devices yet.</EmptyState>
       )}
       {topo.data && topo.data.nodes.length > 0 && (
         <Grid>

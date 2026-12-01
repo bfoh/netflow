@@ -1,9 +1,11 @@
-import { Button, Card, FileInput, Group, Modal, NumberInput, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Button, Card, FileInput, Group, Modal, NumberInput, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { Beside, FieldRow } from '../../components/FieldRow';
 import { ReasonButton } from '../../components/ReasonButton';
 import { InlineStatus } from '../../components/InlineStatus';
 import { Tag } from '../../components/Badges';
 import { IconDownload, IconFileImport } from '@tabler/icons-react';
+import { Link } from 'react-router';
+import { paths } from '../../paths';
 import { useRef, useState } from 'react';
 
 import { DialogError } from '../../components/ConfirmDialog';
@@ -108,6 +110,8 @@ function ImportTemplate({ role, label, onClose }: { role: TemplateRole; label: s
             {done.to_check.map((l) => <Text key={l} size="xs" ff="monospace">{l}</Text>)}
           </Stack>
         )}
+        <Text size="sm">Next: make the devices' files from it in <Anchor component={Link} to={paths.stage()} size="sm">Stage a system</Anchor> (each
+          device's card in step 1, or all at once in step 2).</Text>
         <Group justify="flex-end"><Button onClick={onClose}>Done</Button></Group>
       </Stack>
     );
@@ -213,7 +217,7 @@ export function TemplatesCard() {
                   <Table.Td><Text size="xs" c="dimmed">{t ? `${fmtDate(t.created_at)} · ${t.created_by}` : ''}</Text></Table.Td>
                   <Table.Td>
                     <Group align="flex-start" gap={4} justify="flex-end" wrap="nowrap">
-                      {t && secretRole(role) && <Text size="xs" c="dimmed">download from Stage a system</Text>}
+                      {t && secretRole(role) && <Text size="xs" c="dimmed">download it from <Anchor component={Link} to={paths.stage()} size="xs">Stage a system</Anchor> (step 2)</Text>}
                       {t && !secretRole(role) && <ReasonButton reason={!z ? 'Set the zone above first.' : 'Set the B number above first.'} size="compact-xs" variant="subtle" aria-label={`Download ${name}`} leftSection={<IconDownload size={14} />}
                         disabled={(role !== 'fortigate_base' && !z) || (systemRole(role) && !sys)} loading={one.isPending && one.variables === role}
                         onClick={() => one.mutate(role)}>{role === 'fortigate_base' ? 'Download' : `Zone ${z ?? '…'}${systemRole(role) ? ` · ${sys ?? '…'}` : ''}`}</ReasonButton>}

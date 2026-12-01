@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, object_session
 from undm.configgen.engine import GenerationResult, UnknownPlatformError, generate
 from undm.db.models import AuditEvent, ConfigVersion, Device
 from undm.domain.intent import DeviceIntent
-from undm.domain.operations import DeviceOperation, is_impacting
+from undm.domain.operations import DeviceOperation, is_impacting, operation_words
 from undm.drivers.base import (
     Capability,
     ConfigFileReport,
@@ -298,7 +298,9 @@ def generate_config(
     session: Session, device: Device, registry: DriverRegistry, actor: str
 ) -> tuple[GenerationResult, ConfigVersion | None]:
     if device.intent is None:
-        raise ConflictError("Device has no configuration intent")
+        raise ConflictError(f"{device.name} has no intended settings: fill them in on its Intended "
+                            "settings tab, or make its file from the team's template (Stage a "
+                            "system, step 2)")
     intent = DeviceIntent.model_validate(device.intent)
     platform = registry.get(device.driver_id).info.platform
     try:
@@ -337,8 +339,8 @@ def run_read_only_operation(
                             "Find its management services")
     if is_impacting(op) or op not in READ_ONLY_OPERATIONS:
         raise ForbiddenError(
-            f"{op.value} changes device state; it is only available through an approved "
-            "deployment workflow"
+            f"To {operation_words(op)}, UNDM changes the device, so it is done by an approved plan "
+            "(the device menu, Make a plan…)"
         )
     driver, where = build_driver_at(device, registry,
                                     allowed=read_rule(device, registry, policy))
@@ -431,7 +433,7 @@ def sanitized_diagnostics(session: Session, device: Device, registry: DriverRegi
     for command, output in raw.items():
         lines += ["", f"== raw output: {command} ==", s(output).rstrip()]
     if not raw:
-        lines += ["", "(no raw command output stored: run 'Retrieve information' first)"]
+        lines += ["", "(no raw command output stored: run Read information first)"]
     lines += ["", "Masking is automatic and best effort. Review before sharing."]
     audit.record(session, actor, "device.diagnostics.export", "device", device.id)
     return "\n".join(lines) + "\n"

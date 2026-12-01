@@ -136,6 +136,19 @@ function Actions({ dep, onRunning }: { dep: Deployment; onRunning: (running: boo
   );
 }
 
+/** After a plan ends, where to go next (D-142): its staging plan (which leads back to Stage
+ *  a system), the real upgrade after a dry run, or a new plan after one that did not complete. */
+function nextStep(d: Deployment) {
+  const button = (to: string, text: string) => <Button size="xs" variant="light" component={Link} to={to}>{text}</Button>;
+  if (d.staging_id) return button(paths.staging(d.staging_id), 'Open the staging plan');
+  if (d.kind === 'first_login' && d.state === 'succeeded') return button(paths.stage(d.project_id, 3), 'Next: Stage a system, Run');
+  if (d.dry_run && d.kind === 'firmware' && d.state === 'succeeded') return button(paths.firmware(), 'Make the real upgrade plan');
+  if (['failed', 'rolled_back', 'cancelled'].includes(d.state)) {
+    return button(paths.planNew({ system: d.project_id, devices: d.targets.map((t) => t.device_id).join(',') }), 'Make a new plan');
+  }
+  return undefined;
+}
+
 const SHOWN_EVENTS = 40;
 
 /** A plan's events; long runs show the latest ones first, with the rest one click away. */
@@ -283,7 +296,7 @@ export function DeploymentDetailPage() {
   const outcome = d.dry_run && dryText[d.state] && OUTCOME[d.state]
     ? { ...OUTCOME[d.state], ...dryText[d.state] }
     : d.kind === 'first_login' && d.state === 'succeeded'
-      ? { ...OUTCOME[d.state], text: 'The unit now has the device\'s login, and UNDM logged in with it. Next: the firmware plan, then the staging plan (base and site files).' }
+      ? { ...OUTCOME[d.state], text: 'The unit now has the device\'s login, and UNDM logged in with it. Next: its staging plan, in Stage a system (step 4, Run).' }
     : d.kind === 'firmware' && firmwareText[d.state]
       ? { ...OUTCOME[d.state], title: d.state === 'rolled_back' ? 'Upgrade did not complete' : OUTCOME[d.state].title, text: firmwareText[d.state] }
       : OUTCOME[d.state];
@@ -305,7 +318,8 @@ export function DeploymentDetailPage() {
             : `: it runs only after steps 1–${(d.staging_step ?? 2) - 1} have succeeded.`}</Hint>
       )}
       {working && <Progress d={d} names={byId} />}
-      {!working && outcome && d.state !== 'recovery_required' && <Notice kind={outcome.kind} title={outcome.title} mb="md">{outcome.text}</Notice>}
+      {!working && outcome && d.state !== 'recovery_required' && <Notice kind={outcome.kind} title={outcome.title} mb="md"
+        action={nextStep(d)}>{outcome.text}</Notice>}
       {!working && d.state === 'recovery_required' && <AttentionPanel d={d} />}
       <Card withBorder mb="md">
         <Stepper active={stepOf[d.state] ?? 0} size="xs" allowNextStepsSelect={false}
@@ -341,9 +355,9 @@ export function DeploymentDetailPage() {
                   )}
                   <Text size="sm">
                     <Anchor component={Link} to={paths.device(t.device_id)}>Device</Anchor>
-                    {t.config_version_id && <>{' · '}<Anchor component={Link} to={paths.device(t.device_id, 'files', t.config_version_id)}>configuration sent</Anchor> <code>{t.config_version_id.slice(0, 8)}</code></>}
-                    {t.backup_version_id && <>{' · '}<Anchor component={Link} to={paths.device(t.device_id, 'files', t.backup_version_id)}>backup before</Anchor> <code>{t.backup_version_id.slice(0, 8)}</code></>}
-                    {t.after_version_id && <>{' · '}<Anchor component={Link} to={paths.device(t.device_id, 'files', t.after_version_id)}>afterwards</Anchor> <code>{t.after_version_id.slice(0, 8)}</code></>}
+                    {t.config_version_id && <>{' · '}<Anchor component={Link} to={paths.device(t.device_id, 'files', t.config_version_id)}>configuration sent</Anchor></>}
+                    {t.backup_version_id && <>{' · '}<Anchor component={Link} to={paths.device(t.device_id, 'files', t.backup_version_id)}>backup before</Anchor></>}
+                    {t.after_version_id && <>{' · '}<Anchor component={Link} to={paths.device(t.device_id, 'files', t.after_version_id)}>afterwards</Anchor></>}
                   </Text>
                   {t.after_version_id && <AfterConfig afterId={t.after_version_id} sentId={t.config_version_id} />}
                   {d.kind === 'configuration' && <><Text size="sm" fw={600}>Proposed change</Text><DiffView diff={t.diff} /></>}

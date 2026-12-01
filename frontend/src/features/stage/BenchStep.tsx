@@ -146,7 +146,7 @@ export function BenchStep({ roles }: { roles: { role: Role; device: Device }[] }
                               {r.ok ? 'Connected' : expected ? 'Expected now' : 'Did not connect'}</Tag>}
                           </Group>
                           {expected
-                            ? <Text size="xs" c="dimmed" mt={2}>A factory FortiGate has no password yet: the first step of its plan logs in as admin with no password and sets this login&apos;s password. Go on to step 4.</Text>
+                            ? <Text size="xs" c="dimmed" mt={2}>A factory FortiGate has no password yet: the first step of its plan logs in as admin with no password and sets this login&apos;s password. <Anchor component={Link} to={paths.stage(device.project_id, 3)} size="xs">Go on to step 4 (Run)</Anchor>.</Text>
                             : r && !r.ok && <Box mt={2}><InlineStatus tone="danger" size="xs">{r.message}</InlineStatus></Box>}
                         </>
                       )}

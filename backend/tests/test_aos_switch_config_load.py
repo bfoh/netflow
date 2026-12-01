@@ -349,7 +349,7 @@ def test_api_unknown_login_after_loading_is_refused_at_planning(api):
     r = client.post(f"/api/projects/{pid}/deployments", json={
         "device_ids": [did], "apply_mode": "replace", "config_versions": {did: v["id"]},
         "credentials_after": {did: "no-such-credential"}})
-    assert r.status_code == 409 and "credential not found" in r.json()["error"]
+    assert r.status_code == 409 and "no longer exists" in r.json()["error"]
 
 
 # -- HTTPS certificate before loading (team commands, questions from a real unit) ---------

@@ -208,7 +208,7 @@ def test_at_its_network_address_a_real_device_follows_the_production_rules(env, 
         assert reach.reach_of(device, registry, allowed=opened).address == NET_SW
         # Its only way is the network address: refused, with the start-up setting named.
         device.management_address = ""
-        with pytest.raises(ForbiddenError, match="UNDM_ALLOW_PRODUCTION_READ_ONLY"):
+        with pytest.raises(ForbiddenError, match="Log in to production devices is off"):
             devsvc.build_driver(device, registry, allowed=closed)
         assert devsvc.build_driver(device, registry, allowed=opened).target \
             .management_address == NET_SW
@@ -237,7 +237,7 @@ def test_a_plan_runs_at_an_address_its_rules_permit(env, monkeypatch):
             assert everywhere._driver(device, kind, False)[0].target.management_address \
                 == BENCH_SW
         device.management_address = ""  # only the network address: the production rule
-        assert "UNDM_ALLOW_PRODUCTION_DEPLOYMENTS" in writes._policy_problem(device, False)
+        assert "Plans on production devices is off" in writes._policy_problem(device, False)
         assert everywhere._policy_problem(device, False) is None
 
 

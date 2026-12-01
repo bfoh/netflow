@@ -1,4 +1,4 @@
-import { Anchor, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -43,19 +43,26 @@ export function StagingPage() {
   const device = useDevice(steps[0]?.targets[0]?.device_id ?? '');
   const { running, done, ended } = stagingStatus(steps);
   const crumbs = useSystemCrumbs(steps[0]?.project_id, 'plans');
+  const systemId = steps[0]?.project_id;
+  const deviceId = steps[0]?.targets[0]?.device_id;
+  // The way back to where this plan was made (D-142): its card in Stage a system.
+  const card = systemId && deviceId ? paths.stageCard(systemId, deviceId) : undefined;
 
   return (
     <>
       <PageHeader title={`Staging plan${device.data ? ` · ${device.data.name}` : ''}`} breadcrumbs={crumbs}
         description={steps[0] ? `${steps.length} steps · made by ${steps[0].created_by} · ${fmtDate(steps[0].created_at)}${steps[0].approved_by ? ` · approved by ${steps[0].approved_by}` : ''}` : ''}
+        secondary={card && <Button variant="default" component={Link} to={card}>Back to Stage a system</Button>}
         actions={<StagingControls stagingId={stagingId} steps={steps} onStarted={() => setStarted(true)} />} />
       <QueryState isLoading={plan.isLoading} error={plan.error} />
       <Stack>
-        {done && <Notice kind="success" title="Every step succeeded">
+        {done && <Notice kind="success" title="Every step succeeded"
+          action={systemId && <Button size="xs" variant="light" component={Link} to={paths.stage(systemId, 4)}>Next: the report (Stage a system)</Button>}>
           Each step was checked on the device after it ran. Open a step for its events and the configuration read back.</Notice>}
         {ended && <Notice kind="error" title="The plan did not complete"
+          action={card && <Button size="xs" variant="light" component={Link} to={card}>Make a new plan (Stage a system)</Button>}
           details="To start again, make a new staging plan: a site file must land on a freshly restored base file.">
-          A step did not succeed, so the steps after it did not run. Open that step for the reason.</Notice>}
+          A step did not succeed, so the steps after it did not run. Open that step for the reason, then make a new plan on its card.</Notice>}
         {running && <Notice kind="status" title="Running"
           details="Firmware and complete files restart the device (several minutes). Stop ends the running step at its next safe point, and the later steps do not run.">
           The steps run one after the other on the server, also if you leave this page.</Notice>}

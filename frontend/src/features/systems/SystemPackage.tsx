@@ -1,8 +1,8 @@
-import { Button, Checkbox, FileInput, Group, List, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Anchor, Button, Checkbox, FileInput, Group, List, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { IconDownload, IconFileImport } from '@tabler/icons-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { DialogError } from '../../components/ConfirmDialog';
 import { useAction } from '../../hooks/queries';
@@ -101,10 +101,10 @@ export function ImportSystemButton() {
         {done ? (
           <Stack>
             <Text size="sm">Imported <b>{done.project.name}</b>: {done.summary.devices} devices, {done.summary.files} files
-              {done.summary.firmware_added ? `, ${done.summary.firmware_added} firmware images (to approve on the Firmware page)` : ''}.</Text>
+              {done.summary.firmware_added ? <>, {done.summary.firmware_added} firmware images (to approve on the <Anchor component={Link} to={paths.firmware()} size="sm">Firmware page</Anchor>)</> : ''}.</Text>
             {done.summary.logins.length > 0 && (
               <Notice kind="settled" compact title="Next: store the passwords">
-                These logins came without passwords. Open the system, Logins tab, and set each one:
+                These logins came without passwords: set each one on the system&apos;s <Anchor component={Link} to={paths.system(done.project.id, 'logins')} size="xs">Logins tab</Anchor>.
                 <List size="xs" mt={4}>{done.summary.logins.map((l) => <List.Item key={l}>{l}</List.Item>)}</List>
               </Notice>
             )}

@@ -16,6 +16,16 @@ const device = (over: Partial<Device>): Device => ({
 });
 
 describe('application shell', () => {
+  it('Home sends each count to its own list and an empty Home to Stage a system (D-142)', async () => {
+    mockApi({});
+    renderAt('/');
+    expect(await screen.findByText(/No systems yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No systems yet/).querySelector('a')).toHaveAttribute('href', '/stage');
+    const waiting = screen.getByText('Waiting for you').closest('a');
+    expect(waiting).toHaveAttribute('href', '/plans?show=waiting');
+    expect(screen.getByText('Needs attention').closest('a')).toHaveAttribute('href', '/plans?show=attention');
+  });
+
   it('shows every module in the main navigation', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     mockApi({});
@@ -554,6 +564,19 @@ describe('staging plan', () => {
     expect(await screen.findByText('The plan did not complete')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
   });
+
+  it('leads back to Stage a system: its card, the report, or a new plan (D-142)', async () => {
+    const target = { device_id: 'd1', position: 0, config_version_id: null, backup_version_id: null, state: 'previewed', diff: '', message: '' };
+    const s1 = (state: string) => step(1, state, { project_id: 'p1', targets: [target] });
+    mockApi({ '/staging-plans/sp1': { staging_id: 'sp1', steps: [s1('failed')] } });
+    const view = renderAt('/plans/staging/sp1');
+    expect(await screen.findByRole('link', { name: 'Back to Stage a system' })).toHaveAttribute('href', '/stage/p1?step=3#device-d1');
+    expect(screen.getByRole('link', { name: 'Make a new plan (Stage a system)' })).toHaveAttribute('href', '/stage/p1?step=3#device-d1');
+    view.unmount();
+    mockApi({ '/staging-plans/sp1': { staging_id: 'sp1', steps: [s1('succeeded')] } });
+    renderAt('/plans/staging/sp1');
+    expect(await screen.findByRole('link', { name: 'Next: the report (Stage a system)' })).toHaveAttribute('href', '/stage/p1?step=4');
+  });
 });
 
 describe('Settings → Safety', () => {
@@ -581,9 +604,13 @@ describe('Settings → Safety', () => {
     mockApi({ '/policy': { ...policy, enable_real_device_writes: true, locked: ['enable_real_device_writes'] } });
     renderAt('/settings?tab=safety');
     expect(await screen.findByRole('switch', { name: 'Real-device changes' })).toBeDisabled();
-    expect(screen.getByText(/Fixed in backend\\\.env/)).toBeInTheDocument();
-    expect(screen.getByText('UNDM_ENABLE_REAL_DEVICE_WRITES')).toBeInTheDocument();
+    // D-142: said in plain words, with the line to delete and a copy button.
+    expect(screen.getByText(/Fixed when UNDM starts. To change it here, delete this line/)).toBeInTheDocument();
+    expect(screen.getByText('UNDM_ENABLE_REAL_DEVICE_WRITES=true')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Firmware changes' })).toBeEnabled();
+    // The production rules are shown here too, with how to turn them on.
+    expect(screen.getByRole('heading', { name: 'Log in to production devices' })).toBeInTheDocument();
+    expect(screen.getByText('UNDM_ALLOW_PRODUCTION_READ_ONLY=true')).toBeInTheDocument();
   });
 });
 
@@ -1078,8 +1105,8 @@ describe('finishing a system (D-108)', () => {
       '/projects/p1/staging-plans': [{ staging_id: 'sp1', device_id: 'bb', created_at: '', kinds: ['configuration'], states: ['succeeded'] }],
     });
     renderAt('/stage/p1?step=4');
-    expect(await screen.findByText(/Fixed on in backend\\\.env/)).toBeInTheDocument();
-    expect(screen.getByText('UNDM_ENABLE_REAL_DEVICE_WRITES')).toBeInTheDocument();
+    expect(await screen.findByText(/They are fixed on when UNDM starts/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings → Safety' })).toHaveAttribute('href', '/settings?tab=safety');
     expect(screen.queryByRole('button', { name: 'Turn them off' })).not.toBeInTheDocument();
   });
 

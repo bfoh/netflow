@@ -2468,3 +2468,41 @@ console setup and its plan.
   address and default login, as the wizard's Add it does.
 
 Phase 3 (next steps after each action, no developer talk) follows.
+
+### D-142 A next step after every action, and no developer talk (2026-12-01, v108)
+
+**Context.** Phase 3 of the workflow audit (D-139): many results and empty states ended without
+saying what to do next ("Go on to step 4.", "Still to do in step 4", "Stage a system makes them",
+"No devices yet"), and some messages showed internal names (start-up variables such as
+`UNDM_ALLOW_PRODUCTION_READ_ONLY`, `get_facts`, "deployment", "credential", "repository",
+"bootstrap", plan states such as `awaiting_approval`, raw capability and link-mode names).
+
+**Decision.**
+- **Next steps as links or buttons**: the wizard (Next is grey with a reason until a device is
+  added; login hints, the FortiGate license, Go on to step 4, Still to do in step 4, step 2 in the
+  guided run, Back to Files and firmware after a failed check); the staging plan page (Back to
+  Stage a system, Next: the report, Make a new plan); a plan page's outcome (its staging plan, the
+  real upgrade after a dry run, a new plan after one that did not complete); Home (the tiles open
+  their filtered plan list, staging steps open their staging plan, the step's name, an empty Home
+  leads to Stage a system); the system page, Plans and Topology empty states; the import of a
+  system (its Logins tab, the Firmware page); Templates (after an import: make the files in Stage a
+  system); Firmware (Images tab, device page, Plans page, the way back to Stage a system, the
+  approval says plans can use it now).
+- **Production devices in Settings → Safety**: the two start-up settings that govern devices at
+  their network addresses (Log in to production devices, Plans on production devices) are shown
+  there, on or off, with the line to add or delete and a copy button; a switch fixed at start-up
+  says the same. Every other place (network tab, troubleshoot, device page, finish checklist,
+  backend messages) names them and links there instead of naming variables or files.
+- **The safety switch before a restart or license plan**: the dialogs show it, with its turn-on,
+  and the button says why it is grey.
+- **Plain backend messages**: operations by what they do (`OPERATION_WORDS`, e.g. "UNDM cannot read
+  its information on this model"), plan states in words ("it is approved"), "plan", "login",
+  "system", "console setup" and the Firmware page instead of deployment, credential, project,
+  bootstrap and repository.
+- **Plain frontend words**: every capability has words (a test reads the backend's list), the
+  device log names a plan's step ("Make room · Change"), validation results say Error/Warning and
+  the setting, link modes and device categories in words, the audit log names logins, images and
+  templates, the console log "(passwords masked)" instead of a sanitized transcript, and the edit
+  form's driver field says what it is; a team model's role is chosen from the team's roles.
+
+Phases 1–3 of the audit (D-139, D-141, D-142) are done.

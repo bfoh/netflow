@@ -433,7 +433,7 @@ class DeploymentOrchestrator:
     # -- execution ------------------------------------------------------------------
     def execute(self, dep: Deployment) -> DeploymentState:
         if dep.state is not S.READY:
-            raise ApprovalRequiredError(f"Deployment must be ready to execute (is {dep.state})")
+            raise ApprovalRequiredError("This plan runs only once it is approved")
         if not dep.dry_run and not dep.approved_by:
             raise ApprovalRequiredError("Live deployments must be approved before execution")
         for t in dep.targets:  # long waits inside a driver end early on a stop request

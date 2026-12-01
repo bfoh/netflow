@@ -164,7 +164,7 @@ def test_from_a_production_device_it_needs_the_start_up_setting(client, monkeypa
     pid, fw, sw = system(client, monkeypatch, real_fw=True)
     r = client.post(f"/api/projects/{pid}/troubleshoot/ping",
                     json={"source": fw, "target": "203.0.113.5"})
-    assert r.status_code == 403 and "UNDM_ALLOW_PRODUCTION_READ_ONLY" in r.json()["error"]
+    assert r.status_code == 403 and "Log in to production devices is off" in r.json()["error"]
     assert "At its network address (198.51.100.1) abc-fw may be on a live site" \
         in r.json()["error"]
 

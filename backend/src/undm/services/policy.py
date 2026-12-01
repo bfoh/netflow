@@ -40,8 +40,8 @@ class Policy:
             return None
         production = environment == DeviceEnvironment.PRODUCTION.value
         if production and not self.allow_production_read_only:
-            return (f"{name} is a production device; connecting to production devices is disabled "
-                    "(start-up setting UNDM_ALLOW_PRODUCTION_READ_ONLY)")
+            return (f"{name} is a production device, and Log in to production devices is off. "
+                    "Settings → Safety, Production devices, shows how to turn it on.")
         return None
 
     def write_problem(self, name: str, environment: str, simulated: bool) -> str | None:
@@ -50,8 +50,8 @@ class Policy:
         if environment == DeviceEnvironment.PRODUCTION.value and not (
             self.allow_production_deployments and self.enable_real_device_writes
         ):
-            return (f"{name} is a production device; production deployments are disabled by "
-                    "policy (UNDM_ALLOW_PRODUCTION_DEPLOYMENTS)")
+            return (f"{name} is a production device, and Plans on production devices is off. "
+                    "Settings → Safety, Production devices, shows how to turn it on.")
         if not self.enable_real_device_writes:
             return (f"{name} is a real device and Real-device changes are off. Turn them on "
                     "in Settings → Safety to let approved plans change lab devices. Dry runs "

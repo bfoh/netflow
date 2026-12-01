@@ -113,7 +113,9 @@ describe('after staging: each device at its network address and its bench addres
     renderAt('/systems/p1?tab=network');
     expect(await screen.findByText('At their network addresses, the rules for production devices apply')).toBeInTheDocument();
     expect(screen.getByText(/without it UNDM uses the bench address/)).toBeInTheDocument();
-    expect(screen.getByText(/UNDM_ALLOW_PRODUCTION_DEPLOYMENTS=true and Real-device changes/)).toBeInTheDocument();
+    // D-142: named as in Settings → Safety, where they are shown with how to turn them on.
+    expect(screen.getByText(/“Plans on production devices” and Real-device changes/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings → Safety' })).toHaveAttribute('href', '/settings?tab=safety');
   });
 
   it('the device menu shows both addresses and keeps changes available', async () => {

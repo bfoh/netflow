@@ -115,7 +115,7 @@ def _check_devices(session: SessionDep, project_id: str, body: LinkIn) -> None:
     for did in (body.a_device_id, body.b_device_id):
         d = session.get(Device, did)
         if d is None or d.project_id != project_id:
-            raise ServiceError("Both ends of a link must be devices in this project")
+            raise ServiceError("Both ends of a link must be devices of this system")
     if body.a_device_id == body.b_device_id:
         raise ServiceError("A link must connect two different devices")
 
@@ -167,7 +167,7 @@ def save_positions(project_id: str, body: dict[str, PositionIn],
     for device_id, pos in body.items():
         d = session.get(Device, device_id)
         if d is None or d.project_id != project_id:
-            raise ConflictError(f"Device {device_id} is not in this project")
+            raise ConflictError("That device is not in this system")
         existing = session.get(TopologyPosition, device_id)
         if existing is None:
             session.add(TopologyPosition(device_id=device_id, x=pos.x, y=pos.y))

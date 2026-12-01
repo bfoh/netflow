@@ -81,7 +81,8 @@ export function FinishChecklist({ project, rows, allStaged, licenseLoaded, ticks
       </Group>
       <Stack gap="sm">
         <Item done={allStaged} title="Every device is staged">
-          {allStaged ? 'The latest staging plan of each device succeeded.' : 'Still to do in step 4 (Run).'}
+          {allStaged ? 'The latest staging plan of each device succeeded.'
+            : <>Still to do in <Anchor component={Link} to={paths.stage(project.id, 3)} size="sm">step 4 (Run)</Anchor>.</>}
         </Item>
         <Item done={off.length === 0} title="Every switch answers at its own address">
           {off.length === 0 ? 'No device is left with its port off.' : off.map(({ device }) => {
@@ -104,8 +105,9 @@ export function FinishChecklist({ project, rows, allStaged, licenseLoaded, ticks
             <Item done title="FortiGate license loaded">Loaded by the last step of its staging plan.</Item>
           ) : (
             <Item manual done={!!ticks.license} onTick={(v) => tick({ license: v })} title="FortiGate license: loaded, or later">
-              Not loaded by the staging plan. When the file arrives, load it from the FortiGate's menu (⋯ → Load license…), also
-              after staging is finished. Tick this if it is loaded, not needed, or will be loaded later.
+              Not loaded by the staging plan. When the file arrives, load it from the menu (⋯ → Load license…) on
+              the <Anchor component={Link} to={paths.device(rows.find(({ role }) => role.key === 'firewall')!.device.id)} size="sm">FortiGate's
+              device page</Anchor>, also after staging is finished. Tick this if it is loaded, not needed, or will be loaded later.
             </Item>
           )
         )}
@@ -118,8 +120,8 @@ export function FinishChecklist({ project, rows, allStaged, licenseLoaded, ticks
         </Item>
         <Item done={safetyOff} title="Safety switches off">
           {safetyOff ? 'Real-device and firmware changes are off.' : lockedOn
-            ? <>Fixed on in backend\.env (<code>UNDM_ENABLE_REAL_DEVICE_WRITES</code>, <code>UNDM_ENABLE_REAL_DEVICE_FIRMWARE</code>).
-              Delete those lines once and restart the backend: Settings → Safety then controls them.</>
+            ? <>They are fixed on when UNDM starts: <Anchor component={Link} to={paths.settings('safety')} size="xs">Settings → Safety</Anchor> shows
+              the lines to delete, then restart UNDM.</>
             : <Group gap="xs" mt={2}><span>Real-device or firmware changes are still on.</span>
               <Button size="compact-xs" variant="light" loading={safety.isPending} onClick={() => safety.mutate(undefined)}>Turn them off</Button>
               <Anchor component={Link} to={paths.settings('safety')} size="xs">Settings → Safety</Anchor></Group>}

@@ -143,6 +143,13 @@ export function planKind(d: { kind: string; apply_mode: string; dry_run: boolean
   return base + (d.dry_run ? ' · dry run' : '');
 }
 
+/** A plan's event in a device log ("free_address.deploy"): its plan and its step, in words (D-142). */
+export function planEventLabel(kind: string): string {
+  const [plan, stage] = kind.split('.', 2);
+  const name = plan === 'configuration' ? 'Configuration' : stepName(plan, 'merge');
+  return stage ? `${name} · ${stageLabel(stage)}` : name;
+}
+
 /** The steps every plan goes through, as shown on a plan's page. */
 export const PLAN_STAGES = ['Check and preview', 'Approve', 'Device check', 'Back up', 'Change', 'Verify', 'Done'] as const;
 
@@ -165,7 +172,7 @@ export function factLabel(key: string): string {
   return FACTS[key] ?? humanize(key);
 }
 
-const CAPABILITIES: Record<string, string> = {
+export const CAPABILITIES: Record<string, string> = {
   supports_ssh: 'Reach it over SSH',
   supports_configuration_backup: 'Back up its configuration',
   supports_configuration_apply: 'Change its configuration',
@@ -179,6 +186,16 @@ const CAPABILITIES: Record<string, string> = {
   supports_zero_touch_provisioning: 'Zero-touch provisioning',
   supports_serial_console: 'Use its serial console',
   supports_ping: 'Ping from it', supports_traceroute: 'Traceroute from it',
+  supports_netconf: 'Reach it over NETCONF',
+  supports_gnmi: 'Reach it over gNMI',
+  supports_candidate_configuration: 'Check a change before it takes effect',
+  supports_configuration_rollback: 'Put its configuration back',
+  supports_firmware_rollback: 'Go back to its earlier firmware',
+  supports_management_port_off: 'Switch its management port off until it restarts',
+  supports_restart: 'Restart it by a plan (device menu)',
+  supports_guided_staging: 'Staged by hand in its portal, step by step in UNDM',
+  supports_license_file: 'Load a license file',
+  supports_service_discovery: 'Find its management services',
 };
 
 export function capabilityLabel(cap: string): string {

@@ -53,7 +53,8 @@ function ConsoleForm({ device, port, speed, source, onClose }: {
         memory) before it has been switched off and on, or the port stays off at every start.</Notice>}
       <Select label="COM port of this PC" placeholder={ports.isLoading ? 'Looking for ports…' : 'Choose the port'} data={portData}
         value={chosenPort} onChange={setPort} searchable data-autofocus
-        description={listed.length === 0 && !ports.isLoading ? 'No serial port found: plug in the USB console cable.' : undefined} />
+        description={listed.length === 0 && !ports.isLoading ? 'No serial port found: plug in the USB console cable, then look again.' : undefined} />
+      <Group><Button size="xs" variant="subtle" loading={ports.isFetching} onClick={() => void ports.refetch()}>Look for ports again</Button></Group>
       <Select label="Speed" data={CONSOLE_SPEEDS.map((s) => String(s))} value={chosenSpeed} onChange={setSpeed}
         placeholder="Choose its speed"
         description={speed && Number(chosenSpeed) === speed ? `${speed}: ${source}.` : speed ? `Its usual speed is ${speed} (${source}).`

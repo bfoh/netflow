@@ -1,5 +1,4 @@
 import { Anchor, Button, Card, Group, Menu, SegmentedControl, Select, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core';
-import { Tag } from '../components/Badges';
 import { IconArrowLeft, IconCheck, IconPlus } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -29,8 +28,9 @@ import { Hint } from '../components/Hint';
 import { Notice } from '../components/Notice';
 import { paths } from '../paths';
 import { ReasonButton } from '../components/ReasonButton';
+import { WIZARD_STEPS } from '../features/stage/staging';
 
-const STEPS = ['System and devices', 'Files and firmware', 'Bench check', 'Run', 'Report'];
+const STEPS = WIZARD_STEPS;
 
 /** Step 0 without a system: choose one or make a new one. */
 function ChooseSystem() {
@@ -245,11 +245,11 @@ function StageSystem({ projectId }: { projectId: string }) {
       {!consoleId && active === 2 && <BenchStep roles={roles} />}
       {!consoleId && active === 3 && <RunStep projectId={projectId} roles={roles} choices={choices} stagings={stagings.data ?? []} />}
       {!consoleId && active === 4 && <ReportStep project={project.data} roles={roles} stagings={stagings.data ?? []} />}
-      {!consoleId && <Group justify="space-between" mt="lg" className="no-print">
+      {!consoleId && <Group justify="space-between" align="flex-start" mt="lg" className="no-print">
         {active > 0 ? <Button variant="default" onClick={() => setActive(active - 1)}>Previous: {STEPS[active - 1]}</Button> : <span />}
-        {active < STEPS.length - 1 && <Button onClick={() => setActive(active + 1)}>Next: {STEPS[active + 1]}</Button>}
+        {active < STEPS.length - 1 && <ReasonButton disabled={active === 0 && roles.length === 0}
+          reason="Add at least one device first (above)." onClick={() => setActive(active + 1)}>Next: {STEPS[active + 1]}</ReasonButton>}
       </Group>}
-      {active === 0 && roles.length === 0 && <Tag mt="xs" tone="neutral">Add at least one device to continue usefully</Tag>}
     </>
   );
 }

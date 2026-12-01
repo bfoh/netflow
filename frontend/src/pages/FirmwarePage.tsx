@@ -1,11 +1,11 @@
-import { ActionIcon, Box, Button, Card, Checkbox, FileInput, Group, Menu, Modal, Select, SimpleGrid, Stack, Switch, Table, Tabs, TagsInput,
+import { ActionIcon, Anchor, Box, Button, Card, Checkbox, FileInput, Group, Menu, Modal, Select, SimpleGrid, Stack, Switch, Table, Tabs, TagsInput,
   Text, Textarea, TextInput, Tooltip,
 } from '@mantine/core';
 import { InlineStatus } from '../components/InlineStatus';
 import { Tag } from '../components/Badges';
 import { IconAlertTriangle, IconCheck, IconDots, IconShieldCheck, IconUpload, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { ActionsHeader } from '../components/DataTable';
 import { Hint } from '../components/Hint';
@@ -111,7 +111,7 @@ function UploadForm({ initialModel, onDone }: { initialModel: string | null; onD
 }
 
 function ImageTable({ images }: { images: FirmwareImage[] }) {
-  const approve = useAction((id: string) => api.approveFirmware(id), 'Image approved');
+  const approve = useAction((id: string) => api.approveFirmware(id), 'Image approved: plans can use it now (Make an upgrade plan tab, or Stage a system, step 2)');
   const [overriding, setOverriding] = useState<FirmwareImage | null>(null);
   const [reason, setReason] = useState('');
   const reasonText = reason.trim().replace(/\s+/g, ' ');
@@ -214,7 +214,7 @@ function ImageTable({ images }: { images: FirmwareImage[] }) {
   );
 }
 
-function Planner({ images }: { images: FirmwareImage[] }) {
+function Planner({ images, toImages }: { images: FirmwareImage[]; toImages: () => void }) {
   const projects = useProjects();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [imageId, setImageId] = useState<string | null>(null);
@@ -237,6 +237,7 @@ function Planner({ images }: { images: FirmwareImage[] }) {
       <Card withBorder>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <Select label="Approved image" placeholder={approved.length ? 'Choose an image' : 'Approve an image first'}
+            description={approved.length ? undefined : <>No approved image yet: approve one on the <Anchor component="button" size="xs" onClick={toImages}>Images tab</Anchor>.</>}
             data={approved.map((i) => ({ value: i.id, label: `${platformLabel(i.platform)} ${i.version} (${i.filename})${i.integrity_verified ? '' : ' · NOT VERIFIED'}` }))}
             value={imageId} onChange={(v) => { setImageId(v); setResults(null); }} />
           <Select label="System" data={(projects.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
@@ -261,7 +262,8 @@ function Planner({ images }: { images: FirmwareImage[] }) {
                       <Table.Td><Checkbox aria-label={`Upgrade ${d.name}`} checked={sel.includes(d.id)}
                         onChange={() => { setResults(null); setSel((s) => (s.includes(d.id) ? s.filter((x) => x !== d.id) : [...s, d.id])); }} /></Table.Td>
                       <Table.Td>{d.name}</Table.Td><Table.Td>{d.model}</Table.Td><Table.Td><Text size="xs">{driverLabel(d.driver_id)}</Text></Table.Td>
-                      <Table.Td>{String(d.observed_facts?.os_version ?? '— (use Read information on the device page)')}</Table.Td>
+                      <Table.Td>{d.observed_facts?.os_version ? String(d.observed_facts.os_version)
+                        : <Text size="xs" c="dimmed">not read yet (<Anchor component={Link} to={paths.device(d.id)} size="xs">its device page</Anchor>, ⋯ → Read information)</Text>}</Table.Td>
                       <Table.Td>{r && (r.compatible ? <Stack gap={2}><Tag tone="success" icon={<IconCheck size={12} />}>Compatible</Tag>
                           {r.issues.map((i) => <InlineStatus key={i.code} tone="warning" size="xs">{i.message}</InlineStatus>)}</Stack>
                         : <Stack gap={2}><Tag tone="danger" icon={<IconX size={12} />}>Not compatible</Tag>
@@ -301,11 +303,16 @@ export function FirmwarePage() {
   // `?model=` (from Stage a system: "no approved image for this model") opens the upload for it.
   const model = params.get('model');
   const [uploading, setUploading] = useState(!!model);
+  const [tab, setTab] = useState<string>('repo');
+  // Opened from Stage a system (D-142): the way back stays after the upload closes.
+  const [fromWizard] = useState(!!model);
+  const goBack = useNavigate();
   const close = () => { setUploading(false); if (model) setParams({}, { replace: true }); };
   return (
     <>
       <PageHeader title="Firmware" description="Upload firmware images, approve them, then make an upgrade plan for the devices that need them."
-        primary={<Button leftSection={<IconUpload size={16} />} onClick={() => setUploading(true)}>Upload image…</Button>} />
+        primary={<Button leftSection={<IconUpload size={16} />} onClick={() => setUploading(true)}>Upload image…</Button>}
+        secondary={fromWizard && <Button variant="default" onClick={() => void goBack(-1)}>Back to Stage a system</Button>} />
       <Modal opened={uploading} onClose={close} title="Upload a firmware image" size="lg">
         {uploading && <UploadForm initialModel={model} onDone={close} />}
       </Modal>
@@ -313,18 +320,19 @@ export function FirmwarePage() {
         been run on bench units and stays marked experimental. The device fetches the image from this PC and restarts into
         it, so use a spare unit on an isolated bench. Other real models are shown as not compatible. A dry run only reads the
         running version.</>}>
-        Simulated devices can always be upgraded; real devices need Firmware changes on (Settings → Safety).
+        Simulated devices can always be upgraded; real devices need Firmware changes on
+        (<Anchor component={Link} to={paths.settings('safety')} size="sm">Settings → Safety</Anchor>).
       </Hint>
       <QueryState isLoading={images.isLoading} error={images.error} />
-      <Tabs defaultValue="repo" keepMounted={false}>
+      <Tabs value={tab} onChange={(v) => setTab(v ?? 'repo')} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="repo">Images ({images.data?.length ?? 0})</Tabs.Tab>
           <Tabs.Tab value="plan">Make an upgrade plan</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="repo"><ImageTable images={images.data ?? []} /></Tabs.Panel>
-        <Tabs.Panel value="plan"><Planner images={images.data ?? []} /></Tabs.Panel>
+        <Tabs.Panel value="plan"><Planner images={images.data ?? []} toImages={() => setTab('repo')} /></Tabs.Panel>
       </Tabs>
-      <Text size="xs" c="dimmed" mt="md">Upgrade plans and their history are on the Plans page.</Text>
+      <Text size="xs" c="dimmed" mt="md">Upgrade plans and their history are on the <Anchor component={Link} to={paths.plans} size="xs">Plans page</Anchor>.</Text>
     </>
   );
 }

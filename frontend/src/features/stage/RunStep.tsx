@@ -105,6 +105,7 @@ function CheckAndRun({ opened, onClose, plan, checking, error, device }: {
           <Notice kind="error" title="The check found a problem. Nothing was changed.">{failureReason(plan.steps)?.text ?? problem.state}</Notice>
           <Group justify="flex-end">
             <Button variant="default" component={Link} to={paths.plan(problem.id)}>Open the step</Button>
+            <Button variant="default" component={Link} to={paths.stage(device.project_id, 1)}>Back to Files and firmware</Button>
             <Button onClick={onClose} data-autofocus>Close</Button>
           </Group>
         </Stack>

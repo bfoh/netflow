@@ -28,7 +28,7 @@ import { api } from '../services/api';
 import { reportResult } from '../services/notify';
 import type { Device } from '../types/api';
 import { portOff } from '../features/stage/roles';
-import { auditActionLabel, capabilityLabel, driverLabel, factLabel, humanize, MAIN_FACTS, stateLabel } from '../services/labels';
+import { auditActionLabel, capabilityLabel, driverLabel, factLabel, humanize, MAIN_FACTS, planEventLabel, stateLabel } from '../services/labels';
 import { paths } from '../paths';
 import { ReasonButton } from '../components/ReasonButton';
 
@@ -187,7 +187,7 @@ function DeviceLog({ deviceId }: { deviceId: string }) {
             <Table.Tbody>{rows.map((r, i) => (
               <Table.Tr key={`${r.time}-${i}`}>
                 <Table.Td><Text size="xs" style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.time)}</Text></Table.Td>
-                <Table.Td><Text size="sm">{r.source === 'audit' ? auditActionLabel(r.kind) : humanize(r.kind.replace('.', ' · '))}</Text>
+                <Table.Td><Text size="sm">{r.source === 'audit' ? auditActionLabel(r.kind) : planEventLabel(r.kind)}</Text>
                   {r.plan_id && <Anchor component={Link} to={paths.plan(r.plan_id)} size="xs">plan</Anchor>}</Table.Td>
                 <Table.Td>{r.status ? <StateBadge state={r.status} /> : '—'}</Table.Td>
                 <Table.Td><Text size="xs" lineClamp={3}>{r.message || (r.actor ? `by ${r.actor}` : '')}</Text></Table.Td>
@@ -209,7 +209,10 @@ function RealDeviceNotice({ d }: { d: Device }) {
   const driver = drivers.data?.find((x) => x.driver_id === d.driver_id);
   if (!driver || driver.simulated) return null;
   if (d.environment === 'production') {
-    return <Notice kind="error" mb="md" title="Production device">UNDM is for staging on the bench: production devices are blocked.</Notice>;
+    return <Notice kind="error" mb="md" title="Production device"
+      action={<Button size="xs" variant="light" component={Link} to={paths.settings('safety')}>Settings → Safety</Button>}>
+      UNDM is for staging on the bench: it does not log in to production devices or change them unless Production devices
+      allows it (Settings → Safety). If this device is on the bench, change its environment with Edit.</Notice>;
   }
   if (driver.capabilities.includes('supports_guided_staging')) {
     // Staged by hand in its own portal (D-117): UNDM needs no login for it and changes nothing on it.
@@ -218,7 +221,7 @@ function RealDeviceNotice({ d }: { d: Device }) {
   }
   return (
     <Stack gap={4} mb="md">
-      {!d.credential_ref_id && <Notice kind="caution" compact>No login chosen yet: UNDM cannot connect. Use Edit device.</Notice>}
+      {!d.credential_ref_id && <Notice kind="caution" compact>No login chosen yet: UNDM cannot connect. Choose it below (Login).</Notice>}
       <Hint>Real device on your bench, reached over {driver.transport.toUpperCase()}
         {driver.maturity === 'experimental' ? '; its procedures are marked experimental until proven on the bench.' : '.'}</Hint>
       <SafetyHints firmware={driver.capabilities.includes('supports_firmware_upgrade')} />

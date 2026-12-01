@@ -207,7 +207,7 @@ def execute(deployment_id: str, svc: ServiceDep, actor: ActorDep, request: Reque
     jobs: DeploymentJobs = request.app.state.deployment_jobs
     signal = jobs.claim(deployment_id)
     if signal is None:
-        raise ConflictError("This deployment is already running")
+        raise ConflictError("This plan is already running")
     if not background:
         try:
             return svc.execute(deployment_id, actor, stop=signal)

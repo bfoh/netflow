@@ -86,7 +86,8 @@ function LicensePick({ device, choice, onChange }: {
           <FileButton onChange={(f) => { if (f) upload.mutate(f, { onSuccess: (v) => onChange(v.id, v.filename) }); }}>
             {(props) => <Button {...props} variant="light" leftSection={<IconUpload size={14} />} loading={upload.isPending}>Choose the license file…</Button>}
           </FileButton>
-          <Text size="xs" c="dimmed">Not here yet? Leave it: load it later from the FortiGate's menu (⋯ → Load license…).</Text>
+          <Text size="xs" c="dimmed">Not here yet? Leave it: load it later from the menu (⋯ → Load license…) on
+            its <Anchor component={Link} to={paths.device(device.id)} size="xs">device page</Anchor>.</Text>
         </Group>
       )}
       {upload.error && <InlineStatus tone="danger" size="xs">{upload.error.message}</InlineStatus>}

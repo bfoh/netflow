@@ -17,7 +17,7 @@ import { ConsoleWindowDialog } from '../devices/ConsoleWindowDialog';
 import { DeviceMenu } from '../devices/DeviceMenu';
 import { ChooseNetworkAddress } from './ChooseNetworkAddress';
 import { CopyCommand } from './CopyCommand';
-import { DEPLOY_SWITCH_LINE, gatewayOf, READ_SWITCH_LINE } from './network';
+import { gatewayOf } from './network';
 import { ReasonButton } from '../../components/ReasonButton';
 
 /**
@@ -86,14 +86,12 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
 
       {(readOff || changesOff) && (
         <Notice kind="settled" live={false} title="At their network addresses, the rules for production devices apply"
-          details={readOff ? <Stack gap={6}>
-            <Text size="sm">To let UNDM log in at the network addresses, add this line to backend\.env on this PC, then restart the backend:</Text>
-            <CopyCommand value={READ_SWITCH_LINE} label="the setting" />
-          </Stack> : undefined}>
+          action={<Button size="xs" variant="light" component={Link} to={paths.settings('safety')}>Settings → Safety</Button>}>
           The site may be live, so a real device reached at its network address counts as a production device there.
-          {readOff ? ' UNDM’s own logins there (Test connection, Read information, Back up now) need the start-up setting below; without it UNDM uses the bench address.' : ''}
-          {changesOff ? ` Plans there also need ${DEPLOY_SWITCH_LINE} and Real-device changes; without them a plan runs at the bench address.` : ''}
-          {' '}Ping and traceroute from this PC, and the SSH and console windows, always work.
+          {readOff ? ' UNDM’s own logins there (Test connection, Read information, Back up now) need “Log in to production devices”; without it UNDM uses the bench address.' : ''}
+          {changesOff ? ' Plans there also need “Plans on production devices” and Real-device changes; without them a plan runs at the bench address.' : ''}
+          {' '}Both are under Production devices in Settings → Safety, with how to turn them on. Ping and traceroute from this
+          PC, and the SSH and console windows, always work.
         </Notice>
       )}
 
@@ -109,7 +107,7 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
       </Group>
       <Card withBorder padding={0}>
         <DataTable label="Devices of this system in the network" rowCount={devices.length} minWidth={960}
-          empty="No devices yet: add them in Stage a system.">
+          empty={<>No devices yet: <Anchor component={Link} to={paths.stage(project.id)} size="sm">Stage this system</Anchor> adds them.</>}>
           <Table.Thead><Table.Tr>
             <Table.Th>Device</Table.Th><Table.Th>Network address</Table.Th><Table.Th>Bench address</Table.Th>
             <Table.Th>UNDM uses</Table.Th><Table.Th style={{ whiteSpace: 'nowrap' }}>Limits in its file</Table.Th>
@@ -137,7 +135,7 @@ export function NetworkTab({ project, devices }: { project: Project; devices: De
                   {check.data && <Table.Td><Checked rows={checked.get(d.id)} /></Table.Td>}
                   <Table.Td><Group gap={4} wrap="nowrap" justify="flex-end">
                     {d.environment !== 'simulated' && <Button size="compact-xs" variant="default" leftSection={<IconTerminal2 size={12} />}
-                      onClick={() => setConsoleFor(d)} aria-label={`Console window for ${d.name}`}>Console…</Button>}
+                      onClick={() => setConsoleFor(d)} aria-label={`Console window for ${d.name}`}>Console window…</Button>}
                     {ssh && <SshButton device={d} />}
                     <DeviceMenu device={d} />
                   </Group></Table.Td>
@@ -212,7 +210,7 @@ function CheckedTag({ row }: { row: CheckAllRow }) {
 function SshButton({ device }: { device: Device }) {
   const ssh = useAction(() => api.openSsh(device.id), (r) => sshOpened(device.name, r.address));
   return <Button size="compact-xs" variant="default" leftSection={<IconTerminal size={12} />} loading={ssh.isPending}
-    onClick={() => ssh.mutate(undefined)} aria-label={`SSH window for ${device.name}`}>SSH</Button>;
+    onClick={() => ssh.mutate(undefined)} aria-label={`SSH window for ${device.name}`}>SSH window</Button>;
 }
 
 function Limits({ found }: { found?: FileAddresses }) {

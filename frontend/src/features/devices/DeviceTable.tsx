@@ -32,8 +32,10 @@ const BULK = [
   { value: 'delete', label: 'Delete devices…' },
 ];
 
-export function DeviceTable({ devices, showProject, projectNames, selected: outer, onSelectedChange, reach }: {
+export function DeviceTable({ devices, showProject, projectNames, selected: outer, onSelectedChange, reach, systemId }: {
   devices: Device[]; showProject?: boolean; projectNames?: Map<string, string>;
+  /** On a system's page: the empty table offers to stage it (D-142). */
+  systemId?: string;
   /** Selection shared with another view (the system tree). */
   selected?: string[]; onSelectedChange?: (ids: string[]) => void;
   /** Live reachability by device id, when watched (D-099). */
@@ -162,7 +164,9 @@ export function DeviceTable({ devices, showProject, projectNames, selected: oute
               </Table.Tr>
             ))}
             {devices.length === 0 && (
-              <Table.Tr><Table.Td colSpan={showProject ? 9 : 8}><Text c="dimmed" ta="center" p="md">No devices yet. Open a system and choose Add device.</Text></Table.Td></Table.Tr>
+              <Table.Tr><Table.Td colSpan={showProject ? 9 : 8}><Text c="dimmed" ta="center" p="md">No devices yet. {systemId
+                ? <><Anchor component={Link} to={paths.stage(systemId)} size="sm">Stage this system</Anchor> adds the team&apos;s devices with their defaults, or use Add device above.</>
+                : <><Anchor component={Link} to={paths.stage()} size="sm">Stage a system</Anchor> adds the team&apos;s devices, or open a system and use Add device.</>}</Text></Table.Td></Table.Tr>
             )}
           </Table.Tbody>
         </Table>

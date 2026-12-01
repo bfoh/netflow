@@ -2,6 +2,9 @@ import { RUNNING_STATES } from '../../hooks/queries';
 import { stepName } from '../../services/labels';
 import type { Deployment } from '../../types/api';
 
+/** The steps of Stage a system, in order (step index 0 is step 1). */
+export const WIZARD_STEPS = ['System and devices', 'Files and firmware', 'Bench check', 'Run', 'Report'] as const;
+
 /** What a staging plan's steps allow now. */
 export function stagingStatus(steps: Deployment[]) {
   const running = steps.some((s) => RUNNING_STATES.has(s.state));

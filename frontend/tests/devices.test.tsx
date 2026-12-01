@@ -19,6 +19,8 @@ const project = { id: 'p1', name: 'Lab A', description: '', site: '', purpose: '
 const fw = device({ id: 'fw', name: 'lab-fw', category: 'firewall', model: 'FortiGate-101F', driver_id: 'ssh.fortinet.fortios',
   capabilities: ['supports_ssh'], management_address: '192.168.1.99' });
 const sw = device({ id: 'sw', name: 'lab-sw-a' });
+const writesOn = { enable_real_device_writes: true, enable_real_device_firmware: false, allow_production_read_only: false,
+  allow_production_deployments: false, require_separate_approver: false, firmware_require_separate_approver: true, locked: [] };
 const sim = device({ id: 'sim', name: 'lab-bb', environment: 'simulated', driver_id: 'mock.blackbox.switch', capabilities: [] });
 
 describe('device menu, tree and watch (D-099)', () => {
@@ -126,9 +128,22 @@ describe('device menu, tree and watch (D-099)', () => {
     expect(screen.queryByText('Make its plan in Stage a system…')).not.toBeInTheDocument();
   });
 
+  it('a restart of a real device says the safety switch first (D-142)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    mockApi({ '/projects/p1': project, '/projects/p1/devices': [sw], '/policy': { ...writesOn, enable_real_device_writes: false } });
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(within(table).getByRole('button', { name: 'Actions for lab-sw-a' }));
+    await userEvent.click(await screen.findByText('Restart…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Restart lab-sw-a' });
+    expect(within(dialog).getByRole('button', { name: 'Make the restart plan' })).toBeDisabled();
+    expect(within(dialog).getByText('Real-device changes are off: turn them on first (above).')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Turn real-device changes on…' })).toBeInTheDocument();
+  });
+
   it('a restart is made as a plan and opens the plan page', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
-    const calls = mockApi({ '/projects/p1': project, '/projects/p1/devices': [sw],
+    const calls = mockApi({ '/projects/p1': project, '/projects/p1/devices': [sw], '/policy': writesOn,
       '/devices/sw/restart-plan': { id: 'dep9', kind: 'restart', state: 'awaiting_approval', events: [], targets: [] } });
     renderAt('/systems/p1');
     const table = await screen.findByRole('table');
@@ -173,7 +188,7 @@ describe('device menu, tree and watch (D-099)', () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const fortigate = device({ id: 'fw', name: 'lab-fw', category: 'firewall', model: 'FortiGate-101F',
       driver_id: 'ssh.fortinet.fortios', capabilities: ['supports_ssh', 'supports_license_file'] });
-    const calls = mockApi({ '/projects/p1': project, '/projects/p1/devices': [fortigate],
+    const calls = mockApi({ '/projects/p1': project, '/projects/p1/devices': [fortigate], '/policy': writesOn,
       '/devices/fw/license': { id: 'lic1', filename: 'lab-fw.lic', sha256: 'x' },
       '/devices/fw/license-plan': { id: 'dep7', kind: 'license', state: 'awaiting_approval', events: [], targets: [] } });
     renderAt('/systems/p1');

@@ -323,4 +323,4 @@ def test_the_real_bbu_is_read_on_the_bench(client, monkeypatch):
 def test_a_production_bbu_needs_the_start_up_setting(client):
     _, did, _ = bbu(client, real=True, environment="production")
     r = client.post(f"/api/devices/{did}/services/discover")
-    assert r.status_code == 403 and "UNDM_ALLOW_PRODUCTION_READ_ONLY" in r.json()["error"]
+    assert r.status_code == 403 and "Log in to production devices is off" in r.json()["error"]

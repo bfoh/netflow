@@ -94,14 +94,15 @@ def supports_console_bootstrap(device: Device, registry: DriverRegistry) -> bool
 def _params(device: Device, profile: dict[str, Any] | None) -> aos_switch.BootstrapParams:
     data = profile or device.bootstrap_profile
     if not data:
-        raise ServiceError("No bootstrap settings: enter the VLAN, port and address first")
+        raise ServiceError("No console setup settings yet: fill in the VLAN, port and "
+                           "address first")
     try:
         return aos_switch.BootstrapParams(
             vlan_id=int(data["vlan_id"]), vlan_name=str(data["vlan_name"]),
             untagged_port=str(data["untagged_port"]),
             address=IPv4Interface(str(data["address"])))
     except (KeyError, ValueError) as e:
-        raise ServiceError(f"Invalid bootstrap settings: {e}") from e
+        raise ServiceError(f"The console setup settings are not usable: {e}") from e
 
 
 def preview(device: Device, registry: DriverRegistry, policy: Policy,
@@ -213,7 +214,7 @@ def identify_console(
         raise ServiceError("Reading the name from the console is for the 2930F. The modem "
                            "shows its own name at the end of its first access.")
     if device.locked_by_deployment_id:
-        raise ConflictError("Device is locked by a running deployment")
+        raise ConflictError("A plan is changing this device now: wait until it ends")
     simulated = registry.get(device.driver_id).info.simulated
     if simulated != (serial_port == SIMULATED_PORT):
         raise ServiceError(
@@ -223,7 +224,8 @@ def identify_console(
     if current_credential_ref_id:
         ref = session.get(CredentialRef, current_credential_ref_id)
         if not app_settings.usable_by(ref, device.project_id):
-            raise ConflictError("Current login: credential not found in this project")
+            raise ConflictError("The login chosen as its current login no longer exists: "
+                                "choose another")
         try:
             current = creds.resolve(ref.provider, ref.locator)
         except creds.CredentialResolutionError as e:
@@ -284,11 +286,11 @@ def run_console_bootstrap(
     confirm_hostname: str | None = None,
 ) -> dict[str, Any]:
     if not supports_console_bootstrap(device, registry):
-        raise ServiceError("No console bootstrap procedure exists for this device's platform")
+        raise ServiceError("UNDM has no console setup for this model")
     if confirm_device_name.strip() != device.name:
         raise ConflictError("Confirmation does not match the device name")
     if device.locked_by_deployment_id:
-        raise ConflictError("Device is locked by a running deployment")
+        raise ConflictError("A plan is changing this device now: wait until it ends")
     if registry.get(device.driver_id).info.platform == SAR_PLATFORM:
         return _run_sar_first_access(session, device, registry, policy, actor,
                                      serial_port=serial_port, baudrate=baudrate)
@@ -320,7 +322,8 @@ def run_console_bootstrap(
         # The login the switch has now (D-102): tried when the approved login is refused.
         current_ref = session.get(CredentialRef, current_credential_ref_id)
         if not app_settings.usable_by(current_ref, device.project_id):
-            raise ConflictError("Current login: credential not found in this project")
+            raise ConflictError("The login chosen as its current login no longer exists: "
+                                "choose another")
         try:
             current = creds.resolve(current_ref.provider, current_ref.locator)
         except creds.CredentialResolutionError as e:
@@ -331,7 +334,8 @@ def run_console_bootstrap(
                                 "type its current hostname (as shown in its console prompt)")
         current_ref = session.get(CredentialRef, current_credential_ref_id)
         if not app_settings.usable_by(current_ref, device.project_id):
-            raise ConflictError("Current login: credential not found in this project")
+            raise ConflictError("The login chosen as its current login no longer exists: "
+                                "choose another")
         if credentials is None or not credentials.password:
             raise ConflictError(
                 "After the erase the switch is set up with this device's login, which has no "
@@ -346,7 +350,7 @@ def run_console_bootstrap(
 
     lock = port_lock(serial_port if not simulated else f"sim:{device.id}")
     if not lock.acquire(blocking=False):
-        raise ConflictError(f"{serial_port} is already in use by another bootstrap")
+        raise ConflictError(f"{serial_port} is in use by another console setup: wait until it ends")
     transport: Transport | None = None
     try:
         try:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AUDIT_ACTIONS } from '../src/services/labels';
+import { AUDIT_ACTIONS, CAPABILITIES } from '../src/services/labels';
 
 /** Every audit action the backend records has words in the Audit log (D-123). Read from the
  *  backend's own source, so a new action without a label fails here. */
@@ -25,5 +25,14 @@ describe('audit log words (D-123)', () => {
     expect(found.size).toBeGreaterThan(40);
     const missing = [...found].filter((a) => !AUDIT_ACTIONS[a]).sort();
     expect(missing).toEqual([]);
+  });
+});
+
+describe('capability words (D-142)', () => {
+  it('every capability a driver can have has words on the device page', () => {
+    const base = Object.entries(backend).find(([f]) => f.endsWith('drivers/base.py'))![1];
+    const caps = [...base.matchAll(/= "(supports_[a-z_]+)"/g)].map((m) => m[1]);
+    expect(caps.length).toBeGreaterThan(20);
+    expect(caps.filter((c) => !CAPABILITIES[c])).toEqual([]);
   });
 });

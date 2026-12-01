@@ -8,7 +8,8 @@ import { Link, useNavigate } from 'react-router';
 
 import { DialogError } from '../../components/ConfirmDialog';
 import { Notice } from '../../components/Notice';
-import { useAction } from '../../hooks/queries';
+import { useAction, usePolicy } from '../../hooks/queries';
+import { SafetyHint } from '../../components/SafetyHint';
 import { api, sshOpened } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import { factLabel, MAIN_FACTS } from '../../services/labels';
@@ -41,6 +42,10 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   const ways = waysOf(device).filter((w) => w.address && !w.problem);
   const [info, setInfo] = useState<Device | null>(null);
   const [restartOpen, restart] = useDisclosure();
+  // A restart or license plan of a real device needs Real-device changes: said, and turned on, in the dialog (D-142).
+  const policy = usePolicy();
+  const writesOff = real && !!policy.data && !policy.data.enable_real_device_writes;
+  const safetyWhy = writesOff ? 'Real-device changes are off: turn them on first (above).' : null;
   const [licenseOpen, license] = useDisclosure();
   const [licenseFile, setLicenseFile] = useState<File | null>(null);
   const waiting = useRef<number | null>(null);
@@ -148,10 +153,11 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
           <FileInput label="License file" placeholder="Choose the .lic file" value={licenseFile} onChange={setLicenseFile} clearable />
           {real && <Notice kind="caution" compact>Experimental: this way of loading a license has not been run on a FortiGate yet. Afterwards,
             check the license status on its web page (System → FortiGuard).</Notice>}
+          <SafetyHint real={real} />
           <DialogError error={makeLicense.error} />
           <Group align="flex-start" justify="flex-end">
             <Button variant="default" onClick={license.close} data-autofocus>Cancel</Button>
-            <ReasonButton reason="Choose the license file first." disabled={!licenseFile} loading={makeLicense.isPending} leftSection={<IconCertificate size={16} />}
+            <ReasonButton reason={!licenseFile ? 'Choose the license file first.' : safetyWhy} disabled={!licenseFile || writesOff} loading={makeLicense.isPending} leftSection={<IconCertificate size={16} />}
               onClick={() => makeLicense.mutate(undefined, { onSuccess: (p) => { license.close(); setLicenseFile(null); void navigate(paths.plan(p.id)); } })}>
               Make the license plan</ReasonButton>
           </Group>
@@ -164,12 +170,14 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
             until the device answers again (same serial number) and records it all.</Text>
           <Notice kind="caution" compact>Changes that were not saved on the device are lost: it starts with its saved configuration.
 </Notice>
+          <SafetyHint real={real} />
           <DialogError error={makeRestart.error} />
-          <Group justify="flex-end">
+          <Group justify="flex-end" align="flex-start">
             <Button variant="default" onClick={restart.close} data-autofocus>Cancel</Button>
-            <Button color="orange" loading={makeRestart.isPending} leftSection={<IconPower size={16} />}
+            <ReasonButton color="orange" loading={makeRestart.isPending} leftSection={<IconPower size={16} />}
+              disabled={writesOff} reason={safetyWhy}
               onClick={() => makeRestart.mutate(undefined, { onSuccess: (p) => { restart.close(); void navigate(paths.plan(p.id)); } })}>
-              Make the restart plan</Button>
+              Make the restart plan</ReasonButton>
           </Group>
         </Stack>
       </Modal>

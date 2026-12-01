@@ -83,7 +83,7 @@ def test_confirmation_and_platform_rules(client):
     r = client.post(f"/api/devices/{fw}/provisioning/console-bootstrap",
                     json={"serial_port": "SIMULATED", "profile": PROFILE,
                           "confirm_device_name": "fw"})
-    assert r.status_code == 400 and "No console bootstrap procedure" in r.json()["error"]
+    assert r.status_code == 400 and "UNDM has no console setup for this model" in r.json()["error"]
     pre = client.post(f"/api/devices/{fw}/provisioning/console-bootstrap/preview", json={}).json()
     assert pre["supported"] is False
 

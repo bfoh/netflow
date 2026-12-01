@@ -135,7 +135,7 @@ def test_read_only_operations_and_impacting_forbidden(client):
     assert client.post(f"/api/devices/{sw}/operations/backup_configuration").json()["status"] \
         == "success"
     r = client.post(f"/api/devices/{sw}/operations/reboot")
-    assert r.status_code == 403 and "approved deployment" in r.json()["error"]
+    assert r.status_code == 403 and "done by an approved plan" in r.json()["error"]
 
 
 def test_full_simulated_deployment_flow(client):
@@ -224,7 +224,7 @@ def test_locked_device_rejects_second_deployment(ctx):
         s.get(Device, sw).locked_by_deployment_id = "other"
         s.commit()
     r = client.post(f"/api/deployments/{dep['id']}/execute")
-    assert r.status_code == 409 and "busy" in r.json()["error"]
+    assert r.status_code == 409 and "Another plan that is running or waiting" in r.json()["error"]
     assert client.get(f"/api/deployments/{dep['id']}").json()["state"] == "ready"
     assert client.patch(f"/api/devices/{sw}", json={"role": "x"}).status_code == 409
 

@@ -72,7 +72,7 @@ def _check_refs(session: SessionDep, registry: RegistryDep, project_id: str,
     if ref_id:
         ref = session.get(CredentialRef, ref_id)
         if not app_settings.usable_by(ref, project_id):
-            raise ServiceError("Credential reference not found in this project")
+            raise ServiceError("The login chosen no longer exists: choose another")
 
 
 @router.get("/api/projects/{project_id}/devices", response_model=list[DeviceOut])
@@ -99,7 +99,7 @@ def create_device(project_id: str, body: DeviceIn, session: SessionDep,
     try:
         session.flush()
     except IntegrityError as e:
-        raise ConflictError(f"A device named {body.name!r} already exists in this project") from e
+        raise ConflictError(f"A device named {body.name!r} already exists in this system") from e
     audit.record(session, actor, "device.create", "device", d.id,
                  details={"name": d.name, "driver_id": d.driver_id})
     return to_out(d, registry)
@@ -116,14 +116,14 @@ def update_device(device_id: str, body: DevicePatch, session: SessionDep,
     d = get_device(session, device_id)
     changes = body.model_dump(mode="json", exclude_unset=True)
     if d.locked_by_deployment_id:
-        raise ConflictError("Device is locked by a running deployment")
+        raise ConflictError("A plan is changing this device now: wait until it ends")
     _check_refs(session, registry, d.project_id, changes, d)
     for k, v in changes.items():
         setattr(d, k, v)
     try:
         session.flush()
     except IntegrityError as e:
-        raise ConflictError("Device name already in use in this project") from e
+        raise ConflictError("A device with this name already exists in this system") from e
     audit.record(session, actor, "device.update", "device", d.id, details=changes)
     return to_out(d, registry)
 
@@ -132,7 +132,7 @@ def update_device(device_id: str, body: DevicePatch, session: SessionDep,
 def delete_device(device_id: str, session: SessionDep, actor: ActorDep) -> None:
     d = get_device(session, device_id)
     if d.locked_by_deployment_id:
-        raise ConflictError("Device is locked by a running deployment")
+        raise ConflictError("A plan is changing this device now: wait until it ends")
     if d.project.network_gateway_id == d.id:
         d.project.network_gateway_id = None  # it was the system's BFW
     session.delete(d)

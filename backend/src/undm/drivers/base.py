@@ -14,7 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, Protocol
 
-from undm.domain.operations import DeviceOperation
+from undm.domain.operations import DeviceOperation, operation_words
 
 
 class Capability(StrEnum):
@@ -400,7 +400,7 @@ class DeviceDriver:
 
     def _unsupported(self, op: DeviceOperation) -> OperationResult:
         return OperationResult.unsupported(
-            op, f"Driver {self.info.driver_id} does not support {op.value}"
+            op, f"UNDM cannot {operation_words(op)} on this model (its driver has no such step)."
         )
 
     # -- session ------------------------------------------------------------------

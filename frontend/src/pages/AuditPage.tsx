@@ -48,6 +48,11 @@ export function AuditPage() {
       case 'deployment': return link(paths.plan(id), 'its plan');
       case 'staging_plan': return link(paths.staging(id), 'its staging plan');
       case 'policy': { const s = SWITCHES.find((x) => x.key === id); const t = s?.label ?? humanize(id); return { text: t, node: t }; }
+      case 'credential_ref': return { text: 'a login', node: 'a login' };
+      case 'firmware_image': return link(paths.firmware(), 'a firmware image');
+      case 'topology_link': return link(paths.topology, 'a topology link');
+      case 'settings': return link(paths.settings(), 'the settings');
+      case 'template': return link(paths.settings('templates'), 'a team template');
       default: { const t = humanize(a.target_type); return { text: t, node: t }; }
     }
   };

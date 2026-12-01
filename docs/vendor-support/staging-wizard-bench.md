@@ -44,6 +44,17 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v108: always a next step (D-142)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. **Settings → Safety** → **Production devices**: Log in to production devices and Plans on
+   production devices, each on or off, with the line to add to backend\.env and a Copy button.
+   The In the network tab and Troubleshoot now link there.
+3. Open a staging plan: **Back to Stage a system** at the top; when it succeeded, **Next: the
+   report**; when it did not, **Make a new plan**.
+4. Home: **Waiting for you** opens the waiting plans; a staging step opens its staging plan.
+5. A device menu → **Restart…** on a real device with Real-device changes off: the dialog shows
+   the switch and its turn-on; the button says why it is grey.
+
 ## What is new in v107: one way and one word (D-141)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. Open a plan waiting for approval (Plans, or a staging plan): one button, **Approve and run…**,

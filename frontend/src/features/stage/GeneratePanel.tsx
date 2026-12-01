@@ -68,10 +68,11 @@ export function ZoneField({ project }: { project: Project }) {
       {system && (
         <Text size="xs" c="dimmed" mt={4}>
           {system} · MRBTS-{Number(system.slice(1))} · {pcis.data?.pcis ? `cell PCIs ${pcis.data.pcis.filter((p) => p !== null).join(', ')} (PCI table)`
-            : pcis.isError ? 'not in the PCI table (Settings → Templates)' : '…'}
+            : pcis.isError ? <>not in the PCI table (<Anchor component={Link} to={paths.settings('templates')} size="xs">Settings → Templates</Anchor>)</> : '…'}
         </Text>
       )}
-      <Text size="xs" c="dimmed" mt={4}>The devices&apos; files are generated for this zone (and the modem&apos;s and BBU&apos;s for this system) in step 2, from the templates in Settings → Templates.</Text>
+      <Text size="xs" c="dimmed" mt={4}>The devices&apos; files are made for this zone (and the modem&apos;s and BBU&apos;s for this B number)
+        from the templates in <Anchor component={Link} to={paths.settings('templates')} size="xs">Settings → Templates</Anchor>.</Text>
     </Card>
   );
 }

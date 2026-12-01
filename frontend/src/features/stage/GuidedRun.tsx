@@ -3,6 +3,7 @@ import { InlineStatus } from '../../components/InlineStatus';
 import { Tag } from '../../components/Badges';
 import { IconCheck, IconDownload, IconExternalLink, IconPlugConnected } from '@tabler/icons-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { DialogError } from '../../components/ConfirmDialog';
 import { useAction, useConfigs, useFirmwareImages, useGuided } from '../../hooks/queries';
@@ -12,6 +13,7 @@ import type { Device, GuidedStepState } from '../../types/api';
 import { type Choice, planSteps } from './choices';
 import type { Role } from './roles';
 import { ReasonButton } from '../../components/ReasonButton';
+import { paths } from '../../paths';
 
 const short = (sha: string | null) => (sha ? `${sha.slice(0, 12)}…` : '');
 /** What to write in a step's note: copied from the portal's screen (UNDM does not know its menus). */
@@ -47,7 +49,7 @@ export function GuidedRun({ role, device, choice }: { role: Role; device: Device
           <Code block style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{image.sha256}</Code>
           <Anchor size="xs" href={api.firmwareFileUrl(image.id)}><IconDownload size={12} /> Download it from UNDM</Anchor>
         </Stack>
-      ) : <InlineStatus tone="warning" size="sm">Choose the software package in step 2.</InlineStatus>;
+      ) : <InlineStatus tone="warning" size="sm">Choose the software package in <Anchor component={Link} to={paths.stage(device.project_id, 1)} size="sm">step 2</Anchor>.</InlineStatus>;
     }
     if (s.kind === 'file') {
       return scf ? (
@@ -55,7 +57,7 @@ export function GuidedRun({ role, device, choice }: { role: Role; device: Device
           <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{scf.reference}</Text>
           <Anchor size="xs" href={api.guidedFileUrl(device.id, scf.id)}><IconDownload size={12} /> Download the SCF (as the team writes it)</Anchor>
         </Stack>
-      ) : <InlineStatus tone="warning" size="sm">Generate or choose the SCF in step 2.</InlineStatus>;
+      ) : <InlineStatus tone="warning" size="sm">Generate or choose the SCF in <Anchor component={Link} to={paths.stage(device.project_id, 1)} size="sm">step 2</Anchor>.</InlineStatus>;
     }
     return null;
   };
@@ -77,7 +79,7 @@ export function GuidedRun({ role, device, choice }: { role: Role; device: Device
             <Text size="xs" c="dimmed">UNDM never logs in to it: you log in and work in the portal; UNDM records each step.</Text>
           </Group>
         )}
-        {missing.length > 0 && <InlineStatus tone="warning" size="xs">Still needed: {missing.join(', ')} (step 2).</InlineStatus>}
+        {missing.length > 0 && <InlineStatus tone="warning" size="xs">Still needed: {missing.join(', ')} (<Anchor component={Link} to={paths.stage(device.project_id, 1)} size="xs">step 2</Anchor>).</InlineStatus>}
         {steps.map((s, i) => (
           <Stack key={s.key} gap={4} pl="xs" style={{ borderLeft: `3px solid var(--mantine-color-${s.done_by ? 'teal' : s === next ? 'blue' : 'gray'}-4)` }}>
             <Group gap="xs" wrap="nowrap">

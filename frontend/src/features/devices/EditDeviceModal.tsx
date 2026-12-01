@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { CONSOLE_SPEEDS } from './consoleSpeeds';
 import { LoginSelect } from '../logins/LoginSelect';
+import { ROLES, roleName } from '../stage/roles';
 import { DialogError } from '../../components/ConfirmDialog';
 import { useAction, useDrivers } from '../../hooks/queries';
 import { api } from '../../services/api';
@@ -23,6 +24,8 @@ export function EditDeviceModal({ device, opened, onClose }: { device: Device; o
   const [f, setF] = useState<DeviceInput>({ ...device });
   const save = useAction((body: DeviceInput) => api.updateDevice(device.id, body), 'Device saved', { errorInDialog: true });
   const driver = drivers.data?.find((d) => d.driver_id === f.driver_id);
+  // A model Stage a system stages: its role is one of the team's, as there (D-142).
+  const teamRoles = ROLES.filter((r) => r.model === (f.model ?? device.model));
   const vendorDrivers = (drivers.data ?? []).filter((d) => d.vendor === device.manufacturer);
   const set = (k: keyof DeviceInput) => (e: { currentTarget: { value: string } }) => setF({ ...f, [k]: e.currentTarget.value });
 
@@ -78,7 +81,7 @@ export function EditDeviceModal({ device, opened, onClose }: { device: Device; o
             <Accordion.Control>Advanced settings</Accordion.Control>
             <Accordion.Panel>
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                <Select label="Connects by" data={vendorDrivers.map((d) => ({ value: d.driver_id, label: `${driverLabel(d.driver_id, vendorDrivers)}${d.maturity === 'experimental' ? ' (experimental)' : ''}` }))}
+                <Select label="Driver (how UNDM works with it)" data={vendorDrivers.map((d) => ({ value: d.driver_id, label: `${driverLabel(d.driver_id, vendorDrivers)}${d.maturity === 'experimental' ? ' (experimental)' : ''}` }))}
                   value={f.driver_id ?? null} onChange={chooseDriver} allowDeselect={false} />
                 <Select label="Environment" value={f.environment ?? 'simulated'} allowDeselect={false}
                   data={driver?.simulated ? [{ value: 'simulated', label: 'Simulated' }]
@@ -88,7 +91,11 @@ export function EditDeviceModal({ device, opened, onClose }: { device: Device; o
                 <NumberInput label="Port" placeholder="default (22 for SSH)" min={1} max={65535} value={f.management_port ?? ''}
                   onChange={(v) => setF({ ...f, management_port: v === '' ? null : Number(v) })} />
                 <TextInput label="Management VRF" value={f.management_vrf ?? ''} onChange={set('management_vrf')} />
-                <TextInput label="Role" value={f.role ?? ''} onChange={set('role')} />
+                {teamRoles.length > 0
+                  ? <Select label="Role" data={teamRoles.map((r) => ({ value: r.title, label: roleName(r) }))}
+                    value={teamRoles.some((r) => r.title === f.role) ? f.role! : null} onChange={(v) => setF({ ...f, role: v ?? '' })}
+                    description="Stage a system gives it this role's file and steps." />
+                  : <TextInput label="Role" value={f.role ?? ''} onChange={set('role')} />}
                 <TextInput label="Model" value={f.model ?? ''} onChange={set('model')} />
                 <TextInput label="Hardware revision" value={f.hardware_revision ?? ''} onChange={set('hardware_revision')} />
                 <TextInput label="Operating system" value={f.os_family ?? ''} onChange={set('os_family')} />
@@ -106,7 +113,7 @@ export function EditDeviceModal({ device, opened, onClose }: { device: Device; o
               </SimpleGrid>
               {driver && !driver.simulated && (
                 <Hint more={driver.notes.length ? <ul style={{ margin: 0, paddingLeft: 18 }}>{driver.notes.map((n) => <li key={n}>{n}</li>)}</ul> : undefined}>
-                  Real device: {driver.description}. Its procedures are marked experimental until proven on the bench.
+                  Real device: {driver.description}.{driver.maturity === 'experimental' ? ' Its procedures are marked experimental until proven on the bench.' : ''}
                 </Hint>
               )}
             </Accordion.Panel>

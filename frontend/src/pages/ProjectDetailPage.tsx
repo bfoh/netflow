@@ -150,11 +150,11 @@ export function ProjectDetailPage() {
               </Grid.Col>
               <Grid.Col span={{ base: 12, lg: 9 }}>
                 <DeviceTable devices={devices.data ?? []} selected={selected} onSelectedChange={setSelected}
-                  reach={watch ? reachMap : undefined} />
+                  reach={watch ? reachMap : undefined} systemId={p.id} />
               </Grid.Col>
             </Grid>
           ) : <DeviceTable devices={devices.data ?? []} selected={selected} onSelectedChange={setSelected}
-            reach={watch ? reachMap : undefined} />}
+            reach={watch ? reachMap : undefined} systemId={p.id} />}
         </Tabs.Panel>
         <Tabs.Panel value="network"><NetworkTab project={p} devices={devices.data ?? []} /></Tabs.Panel>
         <Tabs.Panel value="plans">
@@ -174,7 +174,7 @@ export function ProjectDetailPage() {
                       onClick={() => askToDelete(d)}><IconTrash size={16} /></ActionIcon></Tooltip>}</Table.Td>
                     </Table.Tr>
                   ))}
-                  {deployments.data?.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" p="md">No plans yet. Stage this system to make them.</Text></Table.Td></Table.Tr>}
+                  {deployments.data?.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" p="md">No plans yet. <Anchor component={Link} to={paths.stage(p.id)} size="sm">Stage this system</Anchor> to make them.</Text></Table.Td></Table.Tr>}
                 </Table.Tbody>
               </Table>
             </Table.ScrollContainer>

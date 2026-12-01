@@ -26,6 +26,8 @@ export const paths = {
   devices: '/devices',
   device: (id: string, tab?: DeviceTab, version?: string) => `/devices/${id}` + q({ tab, version }),
   plans: '/plans',
+  /** Plans filtered to one group (waiting, running, attention, finished). */
+  plansShowing: (show: 'waiting' | 'running' | 'attention' | 'finished') => '/plans' + q({ show }),
   /** A new plan, with its system, devices and file chosen (Advanced). */
   planNew: (p: { system?: string; devices?: string; version?: string } = {}) => '/plans/new' + q(p),
   plan: (id: string) => `/plans/${id}`,

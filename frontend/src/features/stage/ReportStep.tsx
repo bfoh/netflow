@@ -96,7 +96,7 @@ export function ReportStep({ project, roles, stagings }: {
                 </Group>
                 <Text size="sm" mb="xs">Firmware now: <b>{String(facts.os_version ?? '—')}</b> · serial / MAC: <b>{String(facts.serial_number ?? '—')}</b>
                   {facts.hostname ? <> · hostname: <b>{String(facts.hostname)}</b></> : null}
-                  {device.facts_retrieved_at ? ` (read ${fmtDate(device.facts_retrieved_at)})` : ' (not read yet: use Read information on the device page)'}</Text>
+                  {device.facts_retrieved_at ? ` (read ${fmtDate(device.facts_retrieved_at)})` : <> (not read yet: <Anchor component={Link} to={paths.device(device.id)} size="xs">its device page</Anchor>, ⋯ → Read information)</>}</Text>
                 {role.guided ? (
                   <Table.ScrollContainer minWidth={520}>
                     <Table verticalSpacing={4} aria-label={`Steps done in the portal of ${device.name}`}>

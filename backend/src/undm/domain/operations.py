@@ -43,6 +43,36 @@ class DeviceOperation(StrEnum):
     NETCONF_HELLO = "netconf_hello"
 
 
+#: What each operation does, in the words people read (D-142): messages never show the
+#: internal names above.
+OPERATION_WORDS: dict[DeviceOperation, str] = {
+    DeviceOperation.GET_FACTS: "read its information",
+    DeviceOperation.CHECK_REACHABILITY: "test its connection",
+    DeviceOperation.GET_RUNNING_CONFIGURATION: "read its configuration",
+    DeviceOperation.BACKUP_CONFIGURATION: "back it up",
+    DeviceOperation.GET_FIRMWARE_INFORMATION: "read its firmware version",
+    DeviceOperation.APPLY_CONFIGURATION: "load a file",
+    DeviceOperation.SAVE_CONFIGURATION: "save its configuration",
+    DeviceOperation.ROLLBACK_CONFIGURATION: "put its configuration back",
+    DeviceOperation.STAGE_FIRMWARE: "copy a firmware image to it",
+    DeviceOperation.STAGE_FIRMWARE_SECONDARY: "copy a firmware image to its backup slot",
+    DeviceOperation.INSTALL_FIRMWARE: "install firmware",
+    DeviceOperation.ROLLBACK_FIRMWARE: "go back to its earlier firmware",
+    DeviceOperation.REBOOT: "restart it",
+    DeviceOperation.PROVISION_FACTORY_DEFAULT: "set up a new unit",
+    DeviceOperation.SET_CREDENTIALS: "set its password",
+    DeviceOperation.CREATE_CHECKPOINT: "save a restore point",
+    DeviceOperation.PING: "ping from it",
+    DeviceOperation.TRACEROUTE: "run a traceroute from it",
+    DeviceOperation.DISCOVER_SERVICES: "find its management services",
+    DeviceOperation.NETCONF_HELLO: "read its NETCONF greeting",
+}
+
+
+def operation_words(op: DeviceOperation) -> str:
+    return OPERATION_WORDS.get(op, op.value.replace("_", " "))
+
+
 IMPACT: dict[DeviceOperation, Impact] = {
     DeviceOperation.GET_FACTS: Impact.READ_ONLY,
     DeviceOperation.CHECK_REACHABILITY: Impact.READ_ONLY,

@@ -78,6 +78,20 @@ from undm.transfer.tftp import TftpServerError
 
 S = DeploymentState
 
+#: A plan's state in the words the person reads (D-142), for messages that say why not.
+_STATE_WORDS = {
+    "draft": "a draft", "validating": "being checked", "awaiting_approval": "waiting for approval",
+    "ready": "approved", "preflight": "running", "backing_up": "running", "deploying": "running",
+    "verifying": "running", "recovering": "running", "succeeded": "finished",
+    "failed": "failed", "rolled_back": "undone", "recovery_required": "marked Needs attention",
+    "cancelled": "cancelled",
+}
+
+
+def state_words(state: str) -> str:
+    return _STATE_WORDS.get(state, state.replace("_", " "))
+
+
 
 MAX_STAGING_STEPS = 8
 
@@ -296,7 +310,8 @@ class DeploymentService:
                                           Device.locked_by_deployment_id.is_not(None))
             ).all()
             raise ConflictError(
-                f"Device(s) busy with another deployment: {', '.join(sorted(busy))}"
+                f"Another plan that is running or waiting uses {', '.join(sorted(busy))}: "
+                "let it finish, or cancel it, first"
             )
         self.s.commit()
 
@@ -329,7 +344,7 @@ class DeploymentService:
         for pos, did in enumerate(device_ids):
             device = self.s.get(Device, did)
             if device is None or device.project_id != project_id:
-                raise NotFoundError(f"Device {did} not found in project")
+                raise NotFoundError("A chosen device is not in this system")
             problem = self._policy_problem(device, dry_run)
             if problem:
                 raise ForbiddenError(problem)
@@ -384,13 +399,14 @@ class DeploymentService:
         """A plan that sets the device's login on a new unit at its first login."""
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
-            raise NotFoundError(f"Device {device_id} not found in project")
+            raise NotFoundError("A chosen device is not in this system")
         problem = self._policy_problem(device, False, kind="first_login")
         if problem:
             raise ForbiddenError(problem)
         if not device.credential_ref_id:
-            raise ConflictError("Attach the device's login (user and the approved password) "
-                                "first: the first login sets that password on the unit")
+            raise ConflictError("Choose the device's login (its user and the approved password) "
+                                "on its device page first: the first login sets that password "
+                                "on the unit")
         rec = DeploymentRecord(
             project_id=project_id, kind="first_login", state=S.DRAFT.value, dry_run=False,
             apply_mode=ApplyMode.MERGE.value, created_by=actor,
@@ -414,7 +430,7 @@ class DeploymentService:
                             *, staging: tuple[str, int] | None = None) -> DeploymentRecord:
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
-            raise NotFoundError(f"Device {device_id} not found in project")
+            raise NotFoundError("A chosen device is not in this system")
         self._check_free_address(device)
         problem = self._policy_problem(device, False, kind="free_address")
         if problem:
@@ -449,7 +465,7 @@ class DeploymentService:
     def create_restart(self, project_id: str, device_id: str, actor: str) -> DeploymentRecord:
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
-            raise NotFoundError(f"Device {device_id} not found in project")
+            raise NotFoundError("A chosen device is not in this system")
         if device.driver_id not in self.registry or Capability.RESTART not in \
                 self.registry.get(device.driver_id).info.capabilities:
             raise ConflictError(f"UNDM cannot restart {device.name} on request: no verified "
@@ -503,7 +519,7 @@ class DeploymentService:
                        defer_preview: str | None = None) -> DeploymentRecord:
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
-            raise NotFoundError(f"Device {device_id} not found in project")
+            raise NotFoundError("A chosen device is not in this system")
         cfg = self.s.get(ConfigVersion, version_id)
         if cfg is None or cfg.device_id != device_id or cfg.kind != "license":
             raise ConflictError("Choose a license file stored for this device")
@@ -542,7 +558,7 @@ class DeploymentService:
         loaded over an earlier site configuration can be refused part-way (D-070)."""
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
-            raise NotFoundError(f"Device {device_id} not found in project")
+            raise NotFoundError("A chosen device is not in this system")
         if base_version_id == site_version_id:
             raise ConflictError("Choose two different files: the base file and the site file")
         site = self._choose_config(device, site_version_id)
@@ -588,7 +604,7 @@ class DeploymentService:
         are previewed at their run, because the earlier steps change the device."""
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
-            raise NotFoundError(f"Device {device_id} not found in project")
+            raise NotFoundError("A chosen device is not in this system")
         if not 1 <= len(steps) <= MAX_STAGING_STEPS:
             raise ConflictError(f"A staging plan has 1 to {MAX_STAGING_STEPS} steps")
         if any(s.kind == "first_login" for s in steps[1:]):
@@ -755,7 +771,7 @@ class DeploymentService:
         for did in dict.fromkeys(device_ids):
             device = self.s.get(Device, did)
             if device is None or device.project_id != project_id:
-                raise NotFoundError(f"Device {did} not found in project")
+                raise NotFoundError("A chosen device is not in this system")
             names.append(device.name)
             mine = latest.get(did)
             guided_left = (guided.all_done(self.s, device, self.registry)
@@ -860,11 +876,12 @@ class DeploymentService:
     def _credentials_for(self, device: Device, ref_id: str) -> Credentials:
         ref = self.s.get(CredentialRef, ref_id)
         if not app_settings.usable_by(ref, device.project_id):
-            raise ConflictError(f"{device.name}: login after loading: credential not found")
+            raise ConflictError(f"{device.name}: the login chosen for after loading no longer "
+                                "exists: choose another")
         try:
             return creds.resolve(ref.provider, ref.locator)
         except creds.CredentialResolutionError as e:
-            raise ConflictError(f"{device.name}: credential '{ref.name}': {e}") from e
+            raise ConflictError(f"{device.name}: login '{ref.name}': {e}") from e
 
     def _secret_values(self, device: Device, refs: dict[str, str]) -> dict[str, str]:
         """Read the values for a target's secret slots from the credential store."""
@@ -872,14 +889,15 @@ class DeploymentService:
         for slot_id, ref_id in refs.items():
             ref = self.s.get(CredentialRef, ref_id)
             if not app_settings.usable_by(ref, device.project_id):
-                raise ConflictError(f"{device.name}: credential for '{slot_id}' not found")
+                raise ConflictError(f"{device.name}: the login chosen for '{slot_id}' no longer "
+                                    "exists: choose another")
             try:
                 values[slot_id] = creds.resolve(ref.provider, ref.locator).password
             except creds.CredentialResolutionError as e:
-                raise ConflictError(f"{device.name}: credential '{ref.name}': {e}") from e
+                raise ConflictError(f"{device.name}: login '{ref.name}': {e}") from e
             if not values[slot_id]:
-                raise ConflictError(f"{device.name}: credential '{ref.name}' has an empty "
-                                    "secret; store the value to send first")
+                raise ConflictError(f"{device.name}: login '{ref.name}' has no password stored: "
+                                    "set it in Settings → Logins first")
         return values
 
     def _check_secrets(self, device: Device, cfg: ConfigVersion, refs: dict[str, str]) -> None:
@@ -914,7 +932,8 @@ class DeploymentService:
                 window_end: datetime | None = None) -> DeploymentRecord:
         rec = self.get(deployment_id)
         if rec.state != S.AWAITING_APPROVAL.value:
-            raise ConflictError(f"Deployment is not awaiting approval (state {rec.state})")
+            raise ConflictError("This plan is not waiting for approval: it is "
+                                f"{state_words(rec.state)}")
         dep = self._to_domain(rec)
         if rec.kind == "firmware":
             dep.window_start, dep.window_end = _utc(window_start), _utc(window_end)
@@ -954,7 +973,7 @@ class DeploymentService:
         for pos, did in enumerate(device_ids):
             device = self.s.get(Device, did)
             if device is None or device.project_id != project_id:
-                raise NotFoundError(f"Device {did} not found in project")
+                raise NotFoundError("A chosen device is not in this system")
             problem = self._policy_problem(device, dry_run, firmware=True, kind="firmware")
             if problem:
                 raise ForbiddenError(problem)
@@ -993,7 +1012,8 @@ class DeploymentService:
         """Everything that must hold before a run starts; raises the reason if not."""
         rec = self.get(deployment_id)
         if rec.state != S.READY.value:
-            raise ConflictError(f"Deployment must be ready to execute (state {rec.state})")
+            raise ConflictError("This plan runs only once it is approved: it is "
+                                f"{state_words(rec.state)}")
         if rec.staging_id and (rec.staging_step or 1) > 1:
             before = [r for r in self.staging_steps(rec.staging_id)
                       if (r.staging_step or 0) < (rec.staging_step or 0)]
@@ -1097,7 +1117,7 @@ class DeploymentService:
         previous = S(rec.state)
         outcome = interrupted_outcome(previous)
         if outcome is None:
-            raise ConflictError(f"This deployment is not running (state {rec.state})")
+            raise ConflictError(f"This plan is not running: it is {state_words(rec.state)}")
         resolve_interrupted(self.s, rec, f"stopped by {actor}: no run was active for it in "
                             f"this application while it was {previous.value}")
         audit.record(self.s, actor, "deployment.stop", "deployment", rec.id, rec.state,
@@ -1185,7 +1205,7 @@ class DeploymentService:
     def cancel(self, deployment_id: str, actor: str) -> DeploymentRecord:
         rec = self.get(deployment_id)
         if rec.state not in {S.DRAFT.value, S.AWAITING_APPROVAL.value, S.READY.value}:
-            raise ConflictError(f"Cannot cancel a deployment in state {rec.state}")
+            raise ConflictError(f"This plan cannot be cancelled: it is {state_words(rec.state)}")
         rec.state = S.CANCELLED.value
         rec.events.append(DeploymentEventRecord(
             seq=len(rec.events), timestamp=datetime.now(UTC), stage="lifecycle",

@@ -323,7 +323,7 @@ def inspect_fortios_file(text: str) -> ConfigFileReport:
         notes.append(f"{multi_line} value(s) continue over several lines (certificates or keys).")
     slots = secret_slots(text)
     if slots:
-        notes.append("Secret settings whose value can be supplied from the credential store "
+        notes.append("Secret settings whose value can be supplied from a login "
                      "when the file is sent: "
                      + "; ".join(f"line {slot.line} ({slot.setting})" for slot in slots) + ".")
     return ConfigFileReport(
