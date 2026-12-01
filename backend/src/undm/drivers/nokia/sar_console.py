@@ -67,6 +67,7 @@ class _Refused(Exception):
 
 
 class NokiaSarConsole(DeviceDriver):
+    reload_notes = sar_files.RELOAD_NOTES
     info: ClassVar[DriverInfo] = DriverInfo(
         driver_id="console.nokia.sar",
         vendor="Nokia",

@@ -139,10 +139,13 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
           {(device.driver_id.includes('aos_switch') || consoleOnly) && <Menu.Item component={Link}
             to={staged ? paths.stage(device.project_id, 2, { console: device.id }) : paths.console(device.id)}
             leftSection={<IconTerminal2 size={14} />}>Console setup</Menu.Item>}
-          {staged
-            ? <Menu.Item component={Link} to={paths.stageCard(device.project_id, device.id)} leftSection={<IconRocket size={14} />}>
-              Make its plan in Stage a system…</Menu.Item>
-            : <Menu.Item leftSection={<IconRocket size={14} />}
+          {/* A team model (D-144): a new unit is staged in Stage a system; a configured one (a live
+              site) gets its new configuration the way its model takes it. */}
+          {staged && <Menu.Item component={Link} to={paths.stageCard(device.project_id, device.id)} leftSection={<IconRocket size={14} />}>
+            Stage it in Stage a system…</Menu.Item>}
+          {staged && <Menu.Item component={Link} to={paths.reload(device.id)} leftSection={<IconFileText size={14} />}>
+            {can(device, 'supports_guided_staging') ? 'Load a new SCF…' : 'Load a new configuration…'}</Menu.Item>}
+          {!staged && <Menu.Item leftSection={<IconRocket size={14} />}
               onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id }))}>Make a plan…</Menu.Item>}
           {onEdit && <><Menu.Divider />
             <ReasonMenuItem reason="A plan is changing it now." leftSection={<IconEdit size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onEdit}>Edit device…</ReasonMenuItem></>}

@@ -34,7 +34,8 @@ def list_drivers(registry: RegistryDep) -> list[DriverOut]:
                   capabilities=sorted(c.value for c in i.capabilities),
                   maturity=i.maturity.value, transport=i.transport, notes=list(i.notes),
                   console_speed=cls.console_speed, console_speed_source=cls.console_speed_source,
-                  network_driver_id=cls.network_driver_id)
+                  network_driver_id=cls.network_driver_id,
+                  reload_notes=list(cls.reload_notes), reload_network_note=cls.reload_network_note)
         for i in registry.list() for cls in [registry.get(i.driver_id)]
     ]
 

@@ -18,12 +18,14 @@ import { api, getActor } from '../services/api';
 import { DecisionDialog } from '../features/plans/Decision';
 import { DECISION_LABEL, type DecisionMode, decisionFor } from '../features/plans/soloApproval';
 import { ReasonButton } from '../components/ReasonButton';
-import type { Deployment } from '../types/api';
+import type { Deployment, Device } from '../types/api';
 import { applyModeLabel, PLAN_STAGES, planKind, stageLabel, stateLabel } from '../services/labels';
 import { DialogError } from '../components/ConfirmDialog';
 import { useConfirm } from '../hooks/useConfirm';
 import { usePlanDelete } from '../hooks/usePlanDelete';
 import { paths } from '../paths';
+import { ROLES } from '../features/stage/roles';
+import { LiveSiteHint } from '../features/plans/LiveSiteHint';
 
 const STEPS: readonly string[] = PLAN_STAGES;
 const STEP_OF: Record<string, number> = {
@@ -70,6 +72,7 @@ function Actions({ dep, onRunning }: { dep: Deployment; onRunning: (running: boo
   const planDevices = dep.targets.map((t) => devices.data?.find((x) => x.id === t.device_id))
     .filter((x) => !!x).map((x) => ({ name: x!.name, real: x!.environment !== 'simulated' }));
   const realNames = planDevices.filter((d) => d.real).map((d) => d.name);
+  const targetDevices = dep.targets.map((t) => devices.data?.find((x) => x.id === t.device_id)).filter((x): x is Device => !!x);
   const decide = !dep.dry_run && ['awaiting_approval', 'ready'].includes(dep.state) && !active;
   const n = dep.targets.length;
   const what = (
@@ -98,6 +101,7 @@ function Actions({ dep, onRunning }: { dep: Deployment; onRunning: (running: boo
         firmwareToApprove={firmware && waits} firmwareToRun={firmware} maker={dep.created_by}
         approve={(w) => api.approveDeployment(dep.id, firmware ? w : undefined)} run={() => api.executeDeployment(dep.id)}
         done={{ approve: 'Plan approved: it can run now', run: 'Run started on the server; the events below show each step' }}
+        extra={<>{targetDevices.map((x) => <LiveSiteHint key={x.id} device={x} />)}</>}
         onDone={() => { if (mode !== 'approve') setStarted(true); }} />
       {confirmDialog}
       {deleteDialog}
@@ -138,12 +142,15 @@ function Actions({ dep, onRunning }: { dep: Deployment; onRunning: (running: boo
 
 /** After a plan ends, where to go next (D-142): its staging plan (which leads back to Stage
  *  a system), the real upgrade after a dry run, or a new plan after one that did not complete. */
-function nextStep(d: Deployment) {
+function nextStep(d: Deployment, devices: Map<string, Device>) {
   const button = (to: string, text: string) => <Button size="xs" variant="light" component={Link} to={to}>{text}</Button>;
   if (d.staging_id) return button(paths.staging(d.staging_id), 'Open the staging plan');
   if (d.kind === 'first_login' && d.state === 'succeeded') return button(paths.stage(d.project_id, 3), 'Next: Stage a system, Run');
   if (d.dry_run && d.kind === 'firmware' && d.state === 'succeeded') return button(paths.firmware(), 'Make the real upgrade plan');
   if (['failed', 'rolled_back', 'cancelled'].includes(d.state)) {
+    // One team device (D-144): its new configuration the way its model takes it.
+    const one = d.targets.length === 1 ? devices.get(d.targets[0].device_id) : undefined;
+    if (one && ROLES.some((r) => r.model === one.model)) return button(paths.reload(one.id), 'Make a new plan');
     return button(paths.planNew({ system: d.project_id, devices: d.targets.map((t) => t.device_id).join(',') }), 'Make a new plan');
   }
   return undefined;
@@ -319,7 +326,7 @@ export function DeploymentDetailPage() {
       )}
       {working && <Progress d={d} names={byId} />}
       {!working && outcome && d.state !== 'recovery_required' && <Notice kind={outcome.kind} title={outcome.title} mb="md"
-        action={nextStep(d)}>{outcome.text}</Notice>}
+        action={nextStep(d, byId)}>{outcome.text}</Notice>}
       {!working && d.state === 'recovery_required' && <AttentionPanel d={d} />}
       <Card withBorder mb="md">
         <Stepper active={stepOf[d.state] ?? 0} size="xs" allowNextStepsSelect={false}

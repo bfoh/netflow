@@ -551,8 +551,11 @@ class DeploymentService:
                        base_version_id: str, site_version_id: str,
                        credential_after_ref_id: str | None = None,
                        secrets: dict[str, str] | None = None,
-                       first_login: bool = False) -> list[DeploymentRecord]:
+                       first_login: bool = False, reopen: bool = True) -> list[DeploymentRecord]:
         """Base file (replace), then site file (merge), for one device, as one plan.
+
+        ``reopen`` false: a new configuration on a staged unit (D-144) leaves a finished system
+        finished.
 
         Step 2 is previewed at its run, once the base file is on the device: a site file
         loaded over an earlier site configuration can be refused part-way (D-070)."""
@@ -564,7 +567,8 @@ class DeploymentService:
         site = self._choose_config(device, site_version_id)
         self._check_file_can_be_applied(device, site, ApplyMode.MERGE)  # before any preview
         staging_id = str(uuid.uuid4())
-        self._reopen_system(project_id, actor)
+        if reopen:
+            self._reopen_system(project_id, actor)
         steps: list[DeploymentRecord] = []
         if first_login:
             steps.append(self.create_first_login(project_id, device_id, actor,

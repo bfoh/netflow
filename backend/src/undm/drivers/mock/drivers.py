@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from undm.domain.operations import DeviceOperation
+from undm.drivers.aruba.config_files import RELOAD_NOTES as AOS_SWITCH_RELOAD_NOTES
 from undm.drivers.aruba.config_files import file_addresses as aos_switch_file_addresses
 from undm.drivers.aruba.config_files import inspect_aos_switch_file
 from undm.drivers.base import (
@@ -30,7 +31,10 @@ from undm.drivers.base import (
     FirmwareImageRef,
     OperationResult,
 )
+from undm.drivers.blackbox.config_files import RELOAD_NOTES as BLACKBOX_RELOAD_NOTES
 from undm.drivers.blackbox.config_files import blackbox_file_addresses, inspect_blackbox_config
+from undm.drivers.fortinet.config_files import RELOAD_NETWORK_NOTE as FORTIOS_RELOAD_NETWORK_NOTE
+from undm.drivers.fortinet.config_files import RELOAD_NOTES as FORTIOS_RELOAD_NOTES
 from undm.drivers.fortinet.config_files import file_addresses as fortios_file_addresses
 from undm.drivers.fortinet.config_files import (
     insert_secret_values,
@@ -38,6 +42,8 @@ from undm.drivers.fortinet.config_files import (
     is_secret_setting,
 )
 from undm.drivers.mock.lab import SimulatedDevice, default_lab
+from undm.drivers.nokia.flexi import RELOAD_NOTES as FLEXI_RELOAD_NOTES
+from undm.drivers.nokia.sar_files import RELOAD_NOTES as SAR_RELOAD_NOTES
 from undm.drivers.nokia.sar_files import file_addresses as sar_file_addresses
 from undm.drivers.nokia.sar_files import is_sros_configuration
 
@@ -294,6 +300,8 @@ _COMMON = frozenset(
 
 
 class MockFortiGateDriver(MockDriver):
+    reload_notes = FORTIOS_RELOAD_NOTES
+    reload_network_note = FORTIOS_RELOAD_NETWORK_NOTE
     model = "SIM-FGT"
     initial_os_version = "sim-7.0.0"
     info = DriverInfo(
@@ -340,6 +348,7 @@ class MockFortiGateDriver(MockDriver):
 
 
 class MockBlackBoxSwitchDriver(MockDriver):
+    reload_notes = BLACKBOX_RELOAD_NOTES
     model = "SIM-BB"
     initial_os_version = "sim-00.01.00"
     info = DriverInfo(
@@ -393,6 +402,7 @@ class MockCiscoIOSXEDriver(MockDriver):
 
 
 class MockArubaOSSwitchDriver(MockDriver):
+    reload_notes = AOS_SWITCH_RELOAD_NOTES
     model = "SIM-2930F"
     initial_os_version = "WC.16.10.0010"
     info = DriverInfo(
@@ -417,6 +427,7 @@ class MockArubaOSSwitchDriver(MockDriver):
 
 
 class MockNokiaSarDriver(MockDriver):
+    reload_notes = SAR_RELOAD_NOTES
     model = "SIM-SAR-Hmc"
     initial_os_version = "sim-20.5.R1"
     info = DriverInfo(
@@ -437,6 +448,7 @@ class MockNokiaSarDriver(MockDriver):
 
 
 class MockNokiaFlexiDriver(MockDriver):
+    reload_notes = FLEXI_RELOAD_NOTES
     model = "SIM-FSMF"
     initial_os_version = "sim-SBTS"
     info = DriverInfo(

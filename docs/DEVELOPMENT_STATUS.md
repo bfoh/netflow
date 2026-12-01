@@ -1,6 +1,7 @@
 # Development Status
 
-_Last updated: 2026-12-01 — v109, the Flexi BBU's SCF is downloaded wherever it is shown, for its portal (D-143). v108, workflow audit phase 3: a next step after every action, production devices shown in
+_Last updated: 2026-12-01 — v110, a new configuration on a staged device (live site) from its menu, the way its model
+takes it: FortiGate base then site, Black Box/2930F/modem one file, BBU by hand (D-144). v109, the Flexi BBU's SCF is downloaded wherever it is shown, for its portal (D-143). v108, workflow audit phase 3: a next step after every action, production devices shown in
 Settings → Safety, plain words in messages (D-142). v107, workflow audit phase 2: Approve and run everywhere (one dialog), a reason on
 every disabled button, B number, one way per task (D-141). v106, Stage a system step 1: the right device in each role (team
 names, Which device) and each device's file made on its card (D-140). v105, workflow audit phase 1: every missing file or setting comes

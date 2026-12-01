@@ -44,6 +44,8 @@ from undm.drivers.base import (
     FirmwareImageRef,
     OperationResult,
 )
+from undm.drivers.fortinet.config_files import RELOAD_NETWORK_NOTE as FORTIOS_RELOAD_NETWORK_NOTE
+from undm.drivers.fortinet.config_files import RELOAD_NOTES as FORTIOS_RELOAD_NOTES
 from undm.drivers.fortinet.config_files import (
     configured_hostname,
     insert_secret_values,
@@ -64,6 +66,8 @@ _ASKING = re.compile(r"\?\s*(?:\(y/n\))?\s*$")
 
 
 class FortiOSSsh(SshCliDriver):
+    reload_notes = FORTIOS_RELOAD_NOTES
+    reload_network_note = FORTIOS_RELOAD_NETWORK_NOTE
     netmiko_device_type = "fortinet"
     facts_commands = ("get system status",)
     running_config_command = "show"

@@ -50,6 +50,7 @@ from undm.drivers.base import (
     FirmwareImageRef,
     OperationResult,
 )
+from undm.drivers.blackbox.config_files import RELOAD_NOTES as BLACKBOX_RELOAD_NOTES
 from undm.drivers.blackbox.config_files import blackbox_file_addresses, inspect_blackbox_config
 from undm.drivers.ssh import base as ssh_base
 from undm.drivers.ssh.base import SshCliDriver
@@ -75,6 +76,7 @@ def _field(name: str, text: str) -> str:
 
 class BlackBoxLig1014aSsh(SshCliDriver):
     """Black Box LIG1014A industrial switch, SSH CLI."""
+    reload_notes = BLACKBOX_RELOAD_NOTES
 
     netmiko_device_type = "generic"
     facts_commands = ("show version",)

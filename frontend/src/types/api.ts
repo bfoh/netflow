@@ -210,6 +210,10 @@ export interface Driver {
   console_speed_source?: string;
   /** The driver that reaches the same model in the network after staging (D-125). */
   network_driver_id?: string | null;
+  /** What to know before loading a new configuration on a configured unit (D-144). */
+  reload_notes?: string[];
+  /** The same, when the load runs at its network address (through the BFW). */
+  reload_network_note?: string;
 }
 
 /** One login for all systems made from systems' own logins (D-115). Never a password. */

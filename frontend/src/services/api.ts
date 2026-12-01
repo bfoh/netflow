@@ -283,6 +283,8 @@ export const api = {
   createStaging: (pid: string, body: {
     device_id: string; base_version_id: string; site_version_id: string;
     credential_after_ref_id?: string | null; secrets?: Record<string, string>; first_login?: boolean;
+    /** False: a new configuration on a staged unit leaves a finished system finished (D-144). */
+    reopen_system?: boolean;
   }) => request<StagingPlan>('POST', `/projects/${pid}/staging-plans`, body),
   staging: (id: string) => request<StagingPlan>('GET', `/staging-plans/${id}`),
   createFirstLogin: (pid: string, deviceId: string) =>

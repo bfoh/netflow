@@ -151,3 +151,12 @@ def inspect_sros_file(text: str) -> ConfigFileReport | None:
         file_type="cli_script",
         summary="Nokia SR OS configuration (7705 SAR, classic CLI), loaded over the console",
         apply_mode=ApplyMode.MERGE, facts=facts, notes=tuple(notes), problems=tuple(problems))
+
+
+#: Loading a new configuration on a configured 7705 SAR-Hmc (D-116, D-127, D-144).
+RELOAD_NOTES = (
+    "Its file is loaded over its console cable (its network address is read only): connect "
+    "the cable to the COM port saved on its device page. Lines are added to its configuration; "
+    "lines missing from the file are not removed.",
+    "Not yet tried over an earlier load: the bench load was on a freshly set-up modem.",
+)

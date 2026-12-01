@@ -285,6 +285,11 @@ class DeviceDriver:
     file_server: FileServer | None = None
     # Guided staging (D-117): the procedure a person follows (``undm.domain.guided``).
     guided_procedure: ClassVar[str | None] = None
+    # What to know before loading a new configuration on a unit that is already configured,
+    # e.g. on a live site (D-144): only what the vendor docs or the bench showed.
+    reload_notes: ClassVar[tuple[str, ...]] = ()
+    # The same, when the load runs at its network address (through the BFW).
+    reload_network_note: ClassVar[str] = ""
 
     def __init__(self, target: DeviceTarget, credentials: Credentials | None = None) -> None:
         self.target = target

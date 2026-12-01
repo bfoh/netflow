@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 from undm.domain.operations import DeviceOperation
 from undm.domain.versions import compare
 from undm.drivers import diagnostics
+from undm.drivers.aruba.config_files import RELOAD_NOTES as AOS_SWITCH_RELOAD_NOTES
 from undm.drivers.aruba.config_files import (
     address_after_loading,
     inspect_aos_switch_file,
@@ -124,6 +125,7 @@ class ArubaOSSwitchSsh(SshCliDriver):
     passes the 'Press any key to continue' banner, runs 'enable', then 'terminal width 511'
     and 'no page' for the session; on logout it answers 'no' to the save prompt.
     """
+    reload_notes = AOS_SWITCH_RELOAD_NOTES
 
     netmiko_device_type = "aruba_osswitch"
     facts_commands = ("show system", "show modules")

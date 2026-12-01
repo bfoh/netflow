@@ -121,7 +121,8 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
                   return (
                     <Group gap="xs" mb="xs" wrap="nowrap" align="flex-start">
                       <ReasonButton reason="This file cannot be applied as it is (see above)." size="xs" leftSection={<IconRocket size={14} />} disabled={blocked}
-                        onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id, version: shown.data!.id }))}>
+                        onClick={() => void navigate(team ? paths.reload(device.id, shown.data!.id)
+                          : paths.planNew({ system: device.project_id, devices: device.id, version: shown.data!.id }))}>
                         Make a plan with this file…
                       </ReasonButton>
                       {!blocked && <Text size="xs" c="dimmed">Opens a new plan with this file chosen. Nothing is sent to the device until the plan is checked, approved and run.</Text>}

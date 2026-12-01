@@ -691,7 +691,8 @@ login after loading, password change, secrets, policy switches, device locks, St
   The steps share one Stop signal (`/stop`), so a stop also keeps later steps from running.
 - A later step run on its own (its own page) is refused until the steps before it have
   succeeded.
-- UI: Deployment Center → "New staging plan (base file, then site file)"; a staging page
+- UI (now): Plans → New plan → "More plan types" → "New staging plan (base file, then site
+  file)", and a configured FortiGate's menu → Load a new configuration… (D-144); a staging page
   with both steps, Approve both steps, Execute, Stop; each step's page links back to it.
 
 ### D-072 FortiOS replies: control codes, a repeated statement and the VDOM note are not warnings (2026-11-24)
@@ -2524,3 +2525,45 @@ the SCF's own name, written as the team writes it, the same bytes as step 2's zi
 - its device page, Files tab: the Download button and each row's download;
 - its device menu (⋯): **Download its SCF**, or the reason when it has none yet.
 No backend change. Other devices keep their downloads as before.
+
+### D-144 A new configuration on a staged device (a live site), the way its model takes it (2026-12-01, v110)
+
+**Person (2026-12-01):** "for the fortigate, there was a flow to load new configuration when a
+configuration is already been loaded. did you still keep it … please do same for all the other
+nodes where further actions needs to be performed on already staged network devices on a live
+network." The FortiGate flow (D-070, D-071: restore the base file, then load the site file) was
+kept in the backend, but since v107 the device menu sent every team model to Stage a system,
+which is built for new units (first login on by default, choices per browser), and the D-071
+form was folded away on New plan. Answers: the FortiGate only as base then site; the BFW may
+be reloaded at its network address too, with a warning; one entry per model in the device menu.
+
+**Decision.**
+- **Device menu:** a team model has **Stage it in Stage a system…** (a new unit) and **Load a new
+  configuration…** (a configured unit; the BBU: **Load a new SCF…**), opening
+  `/devices/{id}/reload`. The Files tab's "Make a plan with this file…" and a failed plan's
+  "Make a new plan" lead there for team models. Other models keep New plan.
+- **The page follows the model** (its Stage a system role):
+  - **FortiGate:** base file, then site file, as one plan (`features/plans/BaseThenSite.tsx`, also
+    used by New plan's staging form): no first-login step, backups not offered, the newest file
+    of each kind chosen (each file's kind read from its report), login after loading required
+    for a real 101F and filled from Settings → Logins with the tunnel key.
+  - **Black Box, 2930F, modem:** one file as one plan (`OneFile.tsx`); its kind sets replace or
+    additions (D-032).
+  - **BBU:** by hand (`ScfByHand.tsx`): make or import the SCF, download it (D-143), open its
+    portal, then **Record the new SCF**: the earlier file step and the steps after it are undone
+    and recorded again with the person's notes (existing guided API; the audit log keeps both).
+- **What each model says before a reload** (`reload_notes`, `reload_network_note` on the driver
+  class, in `/api/drivers`), only from the docs and the bench: the FortiGate's base-then-site and,
+  at its network address (untested), that after the base restore it is reachable only at its mgmt
+  port, so the plan may stop after step 1; the Black Box's replace and restart (passed over an
+  earlier load); the 2930F's untested `no tftp client` caution with the console-erase way out
+  (D-057); the modem's console cable and additions only (untested over an earlier load); the
+  BBU by hand.
+- **On a live site** (`LiveSiteHint`, also in the approve dialog): for a real device with a network
+  address, which address UNDM tries and that a plan there needs Plans on production devices
+  (on/off, Settings → Safety), else its bench address; the modem's file goes over its cable.
+- **A reload leaves a finished system finished:** `POST /staging-plans` takes `reopen_system`
+  (default true, Stage a system unchanged); the reload page sends false. Configuration plans
+  never reopened it.
+- Not yet run on hardware: any reload at a network address (D-135), a reload on a staged 2930F,
+  a modem load over an earlier load.

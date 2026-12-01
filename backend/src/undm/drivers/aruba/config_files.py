@@ -275,3 +275,14 @@ def inspect_aos_switch_file(text: str) -> ConfigFileReport:
                  + ")"),
         apply_mode=ApplyMode.REPLACE, facts=facts, notes=tuple(notes), problems=(),
         required_settings=required)
+
+
+#: Loading a new configuration on a configured 2930F (D-041, D-050, D-144).
+RELOAD_NOTES = (
+    "Its complete file replaces its startup configuration and it restarts (about 1 minute on "
+    "the bench).",
+    "Not yet tried on a staged switch: the team's file switches off its TFTP client "
+    "(no tftp client), so a switch running it may not fetch a new file. If the plan stops "
+    "with \"did not request the file\", use its console setup with erase (Stage a system), "
+    "then load the file.",
+)

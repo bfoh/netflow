@@ -25,6 +25,8 @@ export const paths = {
   system: (id: string, tab?: SystemTab) => `/systems/${id}` + q({ tab }),
   devices: '/devices',
   device: (id: string, tab?: DeviceTab, version?: string) => `/devices/${id}` + q({ tab, version }),
+  /** A new configuration on a staged device, e.g. on a live site (D-144), with a file chosen. */
+  reload: (id: string, version?: string) => `/devices/${id}/reload` + q({ version }),
   plans: '/plans',
   /** Plans filtered to one group (waiting, running, attention, finished). */
   plansShowing: (show: 'waiting' | 'running' | 'attention' | 'finished') => '/plans' + q({ show }),

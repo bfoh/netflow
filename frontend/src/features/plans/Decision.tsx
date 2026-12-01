@@ -28,6 +28,8 @@ export interface DecisionProps {
   approve: (window?: ReturnType<typeof windowBody>) => Promise<unknown>;
   run: () => Promise<unknown>;
   done: { approve: string; run: string };
+  /** Said before running, e.g. where a device on a live site is changed (D-144). */
+  extra?: ReactNode;
   onDone: () => void;
   onCancel: () => void;
 }
@@ -38,7 +40,7 @@ export interface DecisionProps {
  * staging plan (wizard, staging page, Check and run) and a single plan. The server still
  * enforces every rule.
  */
-export function DecisionBody({ mode, what, devices, firmwareToApprove, firmwareToRun, maker, readOnly = false, approve, run, done, onDone, onCancel }: DecisionProps) {
+export function DecisionBody({ mode, what, devices, firmwareToApprove, firmwareToRun, maker, readOnly = false, approve, run, done, extra, onDone, onCancel }: DecisionProps) {
   const policy = usePolicy();
   const p = policy.data;
   const actor = getActor();
@@ -73,6 +75,7 @@ export function DecisionBody({ mode, what, devices, firmwareToApprove, firmwareT
         : <Hint>{readOnly ? 'A dry run only reads from the devices.'
           : devices.length === 1 ? `${devices[0].name} is simulated: nothing real is touched.`
             : 'Every device in this plan is simulated: nothing real is touched.'}</Hint>)}
+      {running && !readOnly && extra}
       {running && <SafetyHint real={real} firmware={firmwareToRun} />}
       {approving && <ApproveFields firmware={firmwareToApprove} window={win} onWindow={setWin} maker={maker} actor={actor}
         second={second} soloOffered={offered} solo={solo} onSolo={setSolo} />}

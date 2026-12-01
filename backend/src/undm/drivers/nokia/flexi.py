@@ -31,7 +31,15 @@ from undm.drivers.ssh.base import tcp_port_open
 PORTAL_PORT = 443
 
 
+#: Loading a new SCF on a staged BBU (D-117, D-143, D-144).
+RELOAD_NOTES = (
+    "Loaded by a person in its portal: UNDM never logs in to it. Download its SCF here, load "
+    "it in the portal, then record what the portal reported.",
+)
+
+
 class NokiaFlexiGuided(DeviceDriver):
+    reload_notes = RELOAD_NOTES
     info: ClassVar[DriverInfo] = DriverInfo(
         driver_id="guided.nokia.flexi",
         vendor="Nokia",

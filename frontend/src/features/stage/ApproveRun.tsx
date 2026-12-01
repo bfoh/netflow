@@ -5,6 +5,7 @@ import type { Deployment, Device } from '../../types/api';
 import { DecisionBody } from '../plans/Decision';
 import { DECISION_LABEL, type DecisionMode } from '../plans/soloApproval';
 import { stepTitle } from './staging';
+import { LiveSiteHint } from '../plans/LiveSiteHint';
 
 export type ApproveRunMode = DecisionMode;
 
@@ -28,6 +29,7 @@ export function ApproveRunBody({ stagingId, steps, device, mode, onDone, onCance
       firmwareToRun={steps.some((s) => s.kind === 'firmware' && s.state !== 'succeeded')}
       approve={(w) => api.approveStaging(stagingId, w)} run={() => api.executeStaging(stagingId)}
       done={{ run: 'Started: the steps run one after the other on the server', approve: 'Approved: every step can run' }}
+      extra={device && <LiveSiteHint device={device} />}
       onDone={onDone} onCancel={onCancel} />
   );
 }

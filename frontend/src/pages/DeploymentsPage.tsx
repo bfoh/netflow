@@ -1,7 +1,6 @@
 import { Accordion, ActionIcon, Anchor, Button, Card, Checkbox, Group, SegmentedControl, Select, Stack, Switch, Table, Text, Title } from '@mantine/core';
-import { InlineStatus } from '../components/InlineStatus';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { EnvironmentBadge, StateBadge } from '../components/Badges';
@@ -12,97 +11,18 @@ import { PageHeader, QueryState } from '../components/Page';
 import { PlanStatus } from '../features/plans/AttentionBadge';
 import { usePlanDelete } from '../hooks/usePlanDelete';
 import { fmtDate, planKind } from '../services/format';
-import { keys, RUNNING_STATES, useAction, useAllDeployments, useConfig, useConfigs, usePolicy, useProjectDevices, useProjects } from '../hooks/queries';
+import { keys, RUNNING_STATES, useAction, useAllDeployments, usePolicy, useProjectDevices, useProjects } from '../hooks/queries';
 import { useQueries } from '@tanstack/react-query';
 import { SafetyHint } from '../components/SafetyHint';
-import { LoginSelect } from '../features/logins/LoginSelect';
-import { canLoadFiles, cannotLoadWhy, fileProblem, loginAfterNeeded, safetyProblem } from '../features/plans/readiness';
-import type { ConfigVersion, DeploymentSummary, Device } from '../types/api';
-import { FileSource } from '../features/files/FileSource';
-import { fileLabel } from '../features/files/fileWords';
+import { canLoadFiles, cannotLoadWhy, fileProblem, safetyProblem } from '../features/plans/readiness';
+import type { DeploymentSummary } from '../types/api';
 import { ActionsHeader, DataTable } from '../components/DataTable';
 
-const versionLabel = (v: ConfigVersion) => fileLabel(v);
-
-/** Which file a plan loads on one device; starts with the latest made one, else the latest
- *  imported one (what UNDM would take), so its needs are always shown. Without a file, the ways
- *  to get one are right here (D-139). */
-function ConfigChoice({ device, value, onChange }: { device: Device; value: string | null; onChange: (v: string) => void }) {
-  const configs = useConfigs(device.id);
-  const versions = (configs.data ?? []).filter((v) => v.kind !== 'backup');
-  const fallback = versions.find((v) => v.kind === 'generated') ?? versions.find((v) => v.kind === 'imported');
-  useEffect(() => { if (!value && fallback) onChange(fallback.id); }, [value, fallback, onChange]);
-  if (configs.data && versions.length === 0) {
-    return (
-      <Stack gap={4}>
-        <InlineStatus tone="warning" size="xs">No file yet for {device.name}.</InlineStatus>
-        <FileSource device={device} compact onMade={(m) => {
-          const made = Array.isArray(m) ? m : [{ version_id: m.id }];
-          if (made.length === 1) onChange(made[0].version_id);
-        }} />
-      </Stack>
-    );
-  }
-  return <Select size="xs" w="100%" maw={320} aria-label={`File for ${device.name}`} placeholder="Choose the file"
-    data={versions.map((v) => ({ value: v.id, label: versionLabel(v) }))} value={value}
-    onChange={(v) => { if (v) onChange(v); }} allowDeselect={false} />;
-}
 import { api } from '../services/api';
-import { applyModeLabel, stateLabel } from '../services/labels';
-import { paths, type SettingsTab } from '../paths';
-
-/**
- * What the chosen file needs: the apply mode its kind requires, and a login for each
- * secret setting (e.g. a tunnel pre-shared key). Values never pass through the browser.
- */
-function FileNeeds({ projectId, versionId, secrets, onSecrets, onMode, loginAfter, onLoginAfter, device }: {
-  projectId: string; versionId: string; secrets: Record<string, string>;
-  onSecrets: (s: Record<string, string>) => void; onMode: (m: string) => void;
-  loginAfter: string | null; onLoginAfter: (v: string | null) => void;
-  /** The device the file is for: its own needs (the login after loading) are said here. */
-  device?: Device;
-}) {
-  const version = useConfig(versionId);
-  const report = version.data?.inspection;
-  const neededLogin = device && report?.apply_mode === 'replace' ? loginAfterNeeded(device) : null;
-  const mode = report?.apply_mode;
-  useEffect(() => { if (mode) onMode(mode); }, [mode, onMode]);
-  if (!report) return null;
-  return (
-    <Stack gap={4} mt={4}>
-      <Text size="xs" c={report.blocked_reason || report.problems.length ? 'red' : 'dimmed'}>
-        {report.summary}{mode ? ` → loaded as ${applyModeLabel(mode)}` : ''}{report.blocked_reason ? `. ${report.blocked_reason}` : ''}
-      </Text>
-      {(report.missing_settings ?? []).map((m) => (
-        <InlineStatus key={m.name} tone="warning" size="xs">{m.why}: not set yet.{' '}
-          <Anchor component={Link} to={paths.settings((m.tab || 'certificate') as SettingsTab)} size="xs">Set it in {m.where}</Anchor></InlineStatus>
-      ))}
-      {(report.secret_slots ?? []).map((slot) => (
-        <LoginSelect key={slot.slot_id} projectId={projectId} size="xs" maw={320}
-          label={`Value for ${slot.setting} (line ${slot.line})`}
-          description={secrets[slot.slot_id] ? 'Sent from the login chosen here; never shown or stored with the plan.' : 'Not chosen: the value written in the file is sent.'}
-          value={secrets[slot.slot_id] ?? null}
-          onChange={(v) => {
-            const next = { ...secrets };
-            if (v) next[slot.slot_id] = v; else delete next[slot.slot_id];
-            onSecrets(next);
-          }} />
-      ))}
-      {report.apply_mode === 'replace' && (
-        <LoginSelect projectId={projectId} size="xs" maw={320}
-          label={neededLogin ? 'Login after loading' : 'Login after loading (optional)'}
-          error={neededLogin && !loginAfter ? 'Not chosen yet' : undefined}
-          description={neededLogin
-            ? `Needed: ${neededLogin}.`
-            : loginAfter
-              ? 'UNDM logs in with this after the restart and keeps it for the device.'
-              : 'Choose it if the file changes the login; leave it empty when the device already uses the login its file sets.'}
-          placeholder={neededLogin ? 'Choose the login' : 'Same login as now'}
-          value={loginAfter} onChange={onLoginAfter} />
-      )}
-    </Stack>
-  );
-}
+import { stateLabel } from '../services/labels';
+import { paths } from '../paths';
+import { ConfigChoice, FileNeeds } from '../features/plans/ConfigChoice';
+import { BaseThenSite } from '../features/plans/BaseThenSite';
 
 function NewPlan({ projectId, preselected, version }: { projectId: string; preselected: string[]; version: string | null }) {
   const devices = useProjectDevices(projectId);
@@ -217,66 +137,26 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
   );
 }
 
-/** Base file, then site file, for one device, as one plan (D-071). */
+/** Base file, then site file, for one device, as one plan (D-071), with the shared form (D-144). */
 function NewStagingPlan({ projectId }: { projectId: string }) {
   const devices = useProjectDevices(projectId);
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  const configs = useConfigs(deviceId ?? '');
-  const [base, setBase] = useState<string | null>(null);
-  const [site, setSite] = useState<string | null>(null);
-  const [loginAfter, setLoginAfter] = useState<string | null>(null);
-  const [secrets, setSecrets] = useState<Record<string, string>>({});
-  const [firstLogin, setFirstLogin] = useState(false);
   const navigate = useNavigate();
-  const versions = configs.data ?? [];
-  const options = (mode: string) => {
-    const fitting = versions.filter((v) => !v.inspection?.apply_mode || v.inspection.apply_mode === mode);
-    return (fitting.length ? fitting : versions).map((v) => ({ value: v.id, label: versionLabel(v) }));
-  };
-  const create = useAction(() => api.createStaging(projectId, {
-    device_id: deviceId!, base_version_id: base!, site_version_id: site!,
-    credential_after_ref_id: loginAfter,
-    secrets: Object.keys(secrets).length ? secrets : undefined,
-    first_login: firstLogin,
-  }), (p) => `Staging plan created: step 1 ${stateLabel(p.steps[0]?.state ?? '').toLowerCase()}`);
-  const ignoreMode = useCallback(() => undefined, []);
   const device = (devices.data ?? []).find((d) => d.id === deviceId);
-  const stagingWhy = !deviceId ? 'Choose the device.' : !base ? 'Choose the base file (step 1).' : !site ? 'Choose the site file (step 2).'
-    : base === site ? 'Step 1 and step 2 need two different files.' : firstLogin && device && !device.credential_ref_id
-      ? `Choose ${device.name}'s login first (its device page, Overview): the first login sets it.` : null;
-
   return (
     <Card withBorder>
       <Title order={2} mb="xs">New staging plan (base file, then site file)</Title>
       <Text size="sm" c="dimmed" mb="md">
         For a FortiGate staged with two files: step 1 restores the base file (replace, the device restarts), step 2 loads the
         site file (merge) once step 1 has succeeded. The site file therefore always lands on a clean base, never on an earlier
-        site configuration. One approval covers both steps.
+        site configuration. One approval covers both steps. A configured FortiGate: its menu (⋯) → Load a new configuration….
       </Text>
-      <Stack gap="xs" maw={560}>
+      <Stack gap="xs" maw={620}>
         <Select label="Device" placeholder="Choose a device" description="Devices that take a complete file and a script (the FortiGate)."
           data={(devices.data ?? []).filter((d) => d.category === 'firewall' && canLoadFiles(d)).map((d) => ({ value: d.id, label: `${d.name} (${d.model})` }))}
-          value={deviceId} onChange={(v) => { setDeviceId(v); setBase(null); setSite(null); setLoginAfter(null); setSecrets({}); }} />
-        {deviceId && <>
-          <Checkbox label="New unit: start with the first login" checked={firstLogin}
-            onChange={(e) => setFirstLogin(e.currentTarget.checked)}
-            description="The unit still has its factory login (admin, no password). Step 1 sets the device's login when the unit asks for a new password; the base file follows." />
-          <Select label="Step 1 · base file" placeholder="Choose the base file" data={options('replace')}
-            value={base} onChange={(v) => { setBase(v); setLoginAfter(null); }} />
-          {base && <FileNeeds projectId={projectId} versionId={base} secrets={{}} onSecrets={() => undefined}
-            onMode={ignoreMode} loginAfter={loginAfter} onLoginAfter={setLoginAfter} />}
-          <Select label="Step 2 · site file" placeholder="Choose the site file" data={options('merge')}
-            value={site} onChange={(v) => { setSite(v); setSecrets({}); }} />
-          {site && <FileNeeds projectId={projectId} versionId={site} secrets={secrets} onSecrets={setSecrets}
-            onMode={ignoreMode} loginAfter={null} onLoginAfter={() => undefined} />}
-        </>}
-        {device && versions.length === 0 && configs.data && <FileSource device={device} />}
-        <Group align="flex-start">
-          <ReasonButton disabled={!!stagingWhy} reason={stagingWhy} loading={create.isPending}
-            onClick={() => create.mutate(undefined, { onSuccess: (p) => void navigate(paths.staging(p.staging_id)) })}>
-            Create staging plan
-          </ReasonButton>
-        </Group>
+          value={deviceId} onChange={setDeviceId} />
+        {device && <BaseThenSite key={device.id} device={device} reopen newUnitOption={device.capabilities.includes('supports_first_login_setup')}
+          onMade={(id) => void navigate(paths.staging(id))} />}
       </Stack>
     </Card>
   );

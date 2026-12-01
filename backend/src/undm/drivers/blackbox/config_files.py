@@ -344,3 +344,10 @@ def inspect_blackbox_config(text: str) -> ConfigFileReport:
     if head.startswith("<?xml") or head.startswith("<configuration"):
         return inspect_blackbox_xml(text)
     return inspect_blackbox_file(text)
+
+
+#: Loading a new configuration on a configured LIG1014A (D-077, D-144).
+RELOAD_NOTES = (
+    "Its complete file replaces its configuration and it restarts (reload cold; back after "
+    "about 30 s on the bench). Loading a file over an earlier load passed on the bench.",
+)

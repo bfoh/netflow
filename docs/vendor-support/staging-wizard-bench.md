@@ -44,6 +44,19 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v110: a new configuration on a staged device (D-144)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. A staged FortiGate's menu (⋯) → **Load a new configuration…**: the notes say what happens
+   (base restore, restart, then the site file). Its base and site files are chosen (or Generate
+   them), the login after loading is filled in from Settings → Logins. With a network address,
+   the **On a live site** box says which address UNDM uses and which setting it needs.
+   **Make the plan** → staging page → **Approve and run**. The system stays finished.
+3. The Black Box, a 2930F, the modem: the same menu item, one file. The 2930F shows its untested
+   TFTP caution; the modem says to connect its console cable.
+4. The BBU: **Load a new SCF…** → download it → load it in the portal → write what the portal
+   reported and shows → **Record the new SCF**.
+5. **Stage it in Stage a system…** is still there for a new unit.
+
 ## What is new in v109: the BBU's SCF to take to its portal (D-143)
 1. Run the updater; refresh the browser (no backend change, no restart needed).
 2. Stage a system → step 1: the BBU's card has **Download the SCF** once its file is made.

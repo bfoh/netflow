@@ -39,6 +39,9 @@ class DriverOut(BaseModel):
     console_speed_source: str = ""
     # The driver that reaches the same model in the network after staging (D-125).
     network_driver_id: str | None = None
+    # What to know before loading a new configuration on a configured unit (D-144).
+    reload_notes: list[str] = []
+    reload_network_note: str = ""
 
 
 class PolicyOut(BaseModel):
@@ -549,6 +552,9 @@ class StagingPlanIn(BaseModel):
     secrets: dict[str, str] | None = None
     # New unit: first set the device's login at its first login (D-073).
     first_login: bool = False
+    # A new configuration on a staged unit (D-144) leaves a finished system finished; Stage a
+    # system's own plans reopen it (D-108).
+    reopen_system: bool = True
 
 
 class FirstLoginIn(BaseModel):

@@ -376,3 +376,17 @@ def insert_secret_values(config: str, secrets: Mapping[str, str],
         shown = f"ENC {mask}" if mask is not None else f'"{value}"'
         lines[slot.line - 1] = f"{m.group(1)}{shown}{m.group(2) or ''}"
     return "".join(lines)
+
+
+#: Loading a new configuration on a configured FortiGate (D-070, D-071, D-144).
+RELOAD_NOTES = (
+    "A new configuration on a configured FortiGate is its base file, then its site file: the "
+    "base restore replaces its whole configuration and the unit restarts, then the site file "
+    "is loaded. A site file loaded over an earlier site configuration can stop part-way "
+    "(objects in use), so it is never loaded alone.",
+)
+RELOAD_NETWORK_NOTE = (
+    "Not yet tried at a network address: the base file gives an address only to the mgmt port "
+    "(192.168.1.99), so after the restore UNDM can no longer reach it, or anything through it, "
+    "at its network address until the site file is back. The plan may stop after the base "
+    "step: then connect this PC to its mgmt port (bench) and make the plan again.")

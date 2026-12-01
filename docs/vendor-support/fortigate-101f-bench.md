@@ -42,13 +42,16 @@ hardware. Order agreed 2026-11-19: firmware → base file → site file (D-034).
 
 ## Steps
 A new unit's first login (admin, no password, new password demanded) is done by UNDM:
-Deployment Center → "First login on a new unit" (before the firmware plan), or "New unit:
-start with the first login" in the staging plan (D-073). The device's own login must be the
-approved one.
+Stage a system (its first-login step), or Plans → New plan → "More plan types" → "First login
+on a new unit" / "New unit: start with the first login" in the staging plan (D-073). The
+device's own login must be the approved one.
 
-Steps 6 and 7 can be done as one **staging plan** (Deployment Center → "New staging plan
-(base file, then site file)": device, base file, login after loading, site file, tunnel key;
-Approve both steps; Execute). It always restores the base file first (D-071).
+Steps 6 and 7 can be done as one **staging plan**: in Stage a system, or Plans → New plan →
+"More plan types" → "New staging plan (base file, then site file)": device, base file, login
+after loading, site file, tunnel key; Approve and run. It always restores the base file first
+(D-071). **A configured FortiGate** (e.g. on a live site) gets a new configuration from its
+menu (⋯) → **Load a new configuration…**: the same base-then-site plan, without the first
+login, and the finished system stays finished (D-144).
 
 | # | Step | Expected |
 |---|---|---|

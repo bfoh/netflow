@@ -138,8 +138,10 @@ describe('after staging: each device at its network address and its bench addres
     expect(within(menu).getByText('Copy network address')).toBeInTheDocument();
     expect(within(menu).getByText('Copy bench address')).toBeInTheDocument();
     expect(within(menu).getByText('Restart…').closest('button')).toBeEnabled();
-    // D-141: a model Stage a system stages makes its plan there.
-    expect(within(menu).getByText('Make its plan in Stage a system…').closest('a')).toHaveAttribute('href', '/stage/p1?step=3#device-sw');
+    // D-141, D-144: a new unit is staged in Stage a system; a configured one (a live site) gets
+    // its new configuration the way its model takes it.
+    expect(within(menu).getByText('Stage it in Stage a system…').closest('a')).toHaveAttribute('href', '/stage/p1?step=3#device-sw');
+    expect(within(menu).getByText('Load a new configuration…').closest('a')).toHaveAttribute('href', '/devices/sw/reload');
     expect(within(menu).queryByText(/On the bench only/)).not.toBeInTheDocument();
   });
 });

@@ -7,6 +7,7 @@ import { AuditPage } from './pages/AuditPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DeploymentDetailPage } from './pages/DeploymentDetailPage';
 import { PlanNewPage, PlansPage } from './pages/DeploymentsPage';
+import { ReloadPage } from './pages/ReloadPage';
 import { DeviceDetailPage } from './pages/DeviceDetailPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { FirmwarePage } from './pages/FirmwarePage';
@@ -52,6 +53,7 @@ export const routes: RouteObject[] = [
           { path: 'systems/:projectId', element: <ProjectDetailPage /> },
           { path: 'devices', element: <DevicesPage /> },
           { path: 'devices/:deviceId', element: <DeviceDetailPage /> },
+          { path: 'devices/:deviceId/reload', element: <ReloadPage /> },
           { path: 'plans', element: <PlansPage /> },
           { path: 'plans/new', element: <PlanNewPage /> },
           { path: 'plans/staging/:stagingId', element: <StagingPage /> },

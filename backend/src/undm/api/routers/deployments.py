@@ -250,7 +250,7 @@ def create_staging_plan(project_id: str, body: StagingPlanIn, session: SessionDe
         project_id, body.device_id, actor, base_version_id=body.base_version_id,
         site_version_id=body.site_version_id,
         credential_after_ref_id=body.credential_after_ref_id, secrets=body.secrets,
-        first_login=body.first_login)
+        first_login=body.first_login, reopen=body.reopen_system)
     return _staging(str(steps[0].staging_id), steps)
 
 
