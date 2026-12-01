@@ -135,8 +135,12 @@ describe('after staging: each device at its network address and its bench addres
     menu ??= await screen.findByRole('menu');
     expect(within(menu).getByText('Network 198.51.100.11 · bench 192.168.1.1')).toBeInTheDocument();
     expect(within(menu).getByText('Open web page').closest('a')).toHaveAttribute('href', 'https://198.51.100.11');
-    expect(within(menu).getByText('Copy network address')).toBeInTheDocument();
-    expect(within(menu).getByText('Copy bench address')).toBeInTheDocument();
+    // D-145: a shorter menu that fits the window and scrolls inside itself; the addresses are
+    // copied on the device page.
+    for (const gone of ['Copy network address', 'Copy bench address', 'Wait until it answers', 'Files and compare', 'Device log']) {
+      expect(within(menu).queryByText(gone)).not.toBeInTheDocument();
+    }
+    expect(menu).toHaveStyle({ overflowY: 'auto' });
     expect(within(menu).getByText('Restart…').closest('button')).toBeEnabled();
     // D-141, D-144: a new unit is staged in Stage a system; a configured one (a live site) gets
     // its new configuration the way its model takes it.

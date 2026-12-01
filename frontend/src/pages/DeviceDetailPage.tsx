@@ -1,5 +1,5 @@
-import { Accordion, Anchor, Badge, Button, Card, Code, Group, SegmentedControl, SimpleGrid, Stack, Table, Tabs, Text, Title } from '@mantine/core';
-import { IconEdit, IconPlugConnected, IconRefresh } from '@tabler/icons-react';
+import { Accordion, ActionIcon, Anchor, Badge, Button, Card, Code, CopyButton, Group, SegmentedControl, SimpleGrid, Stack, Table, Tabs, Text, Title } from '@mantine/core';
+import { IconCheck, IconCopy, IconEdit, IconPlugConnected, IconRefresh } from '@tabler/icons-react';
 import { useDisclosure } from '@mantine/hooks';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -34,6 +34,21 @@ import { ReasonButton } from '../components/ReasonButton';
 
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return <Table.Tr><Table.Td c="dimmed" w={190}>{k}</Table.Td><Table.Td>{v || '—'}</Table.Td></Table.Tr>;
+}
+
+/** An address with its copy button (D-145: copied here, no longer from the device menu). */
+function Address({ value, what }: { value: string; what: string }) {
+  return (
+    <Group gap={4} wrap="nowrap">
+      <Text size="sm" ff="monospace">{value}</Text>
+      <CopyButton value={value}>
+        {({ copied, copy }) => (
+          <ActionIcon size="sm" variant="subtle" color={copied ? 'teal' : 'gray'} onClick={copy} aria-label={`Copy ${what}`}>
+            {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}</ActionIcon>
+        )}
+      </CopyButton>
+    </Group>
+  );
 }
 
 /** Command output exactly as the device printed it, one collapsible block per command. */
@@ -89,8 +104,8 @@ function Overview({ d }: { d: Device }) {
         <Table aria-label="What you entered" verticalSpacing={4}><Table.Tbody>
           <Row k="Model" v={`${d.manufacturer} ${d.model}`} />
           <Row k="Role" v={d.role} />
-          <Row k="Bench address" v={<Text size="sm" ff="monospace">{d.management_address}</Text>} />
-          {d.network_address && <Row k="Network address" v={<Text size="sm" ff="monospace">{d.network_address}</Text>} />}
+          <Row k="Bench address" v={d.management_address && <Address value={d.management_address} what="the bench address" />} />
+          {d.network_address && <Row k="Network address" v={<Address value={d.network_address} what="the network address" />} />}
           <Row k="Login" v={d.capabilities.includes('supports_guided_staging')
             ? <Text size="sm">None needed: UNDM never logs in to it</Text>
             : <LoginSelect projectId={d.project_id} size="xs" maw={260} label={null} placeholder="None yet: choose one"

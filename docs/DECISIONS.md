@@ -2567,3 +2567,25 @@ be reloaded at its network address too, with a warning; one entry per model in t
   never reopened it.
 - Not yet run on hardware: any reload at a network address (D-135), a reload on a staged 2930F,
   a modem load over an earlier load.
+
+### D-145 A shorter device menu that fits the window and scrolls (2026-12-01, v111)
+
+**Bench (v110):** the ⋯ menu of a FortiGate on the system page had about 20 items and ran past the
+bottom of the window; scrolling did not bring its last items into view.
+
+**Cause:** the menu opened below its button with no height limit. Mantine's flip keeps the first
+placement when the menu fits on neither side (`fallbackStrategy: 'initialPlacement'` while
+the placement is locked), so a long menu near the bottom stayed below the window.
+
+**Decision.**
+- `DeviceMenu`: Floating UI `flip` with `fallbackStrategy: 'bestFit'` (the side with more room),
+  `shift`, and `size` (height capped to the space there, 8 px margin). The dropdown scrolls
+  inside itself (`overflow-y: auto`). The same menu everywhere: table, tree, In the network
+  tab, device page, right-click.
+- Five items removed, their work still one click away:
+  - **Copy network address** and **Copy bench address**: the addresses are in the menu's header
+    line, and the device page's Overview now has a copy button next to each.
+  - **Wait until it answers**: the system page's live dots show the same, and restarts by plan
+    wait by themselves.
+  - **Files and compare** and **Device log**: tabs of the device page.
+- One divider before Edit and Delete.

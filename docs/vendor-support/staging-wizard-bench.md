@@ -44,6 +44,14 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v111: a shorter device menu that fits (D-145)
+1. Run the updater; refresh the browser (no backend change, no restart needed).
+2. On the system page, open the ⋯ menu of the last device in the list: it opens where it fits
+   (upward if needed) and scrolls inside itself; Delete… is reachable.
+3. The copy items, Wait until it answers, Files and compare and Device log are gone from the
+   menu: copy the addresses on the device page (Overview, the button next to each address);
+   Files and Log are tabs of the device page.
+
 ## What is new in v110: a new configuration on a staged device (D-144)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. A staged FortiGate's menu (⋯) → **Load a new configuration…**: the notes say what happens

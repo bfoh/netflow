@@ -73,7 +73,6 @@ describe('device menu, tree and watch (D-099)', () => {
     await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-modem' }));
     expect(await screen.findByText('Open console window…')).toBeInTheDocument();
     expect(screen.queryByText('Open SSH window')).not.toBeInTheDocument();
-    expect(screen.queryByText('Wait until it answers')).not.toBeInTheDocument();  // no network address
     await userEvent.click(screen.getByText('Open console window…'));
     const dialog = await screen.findByRole('dialog', { name: 'Console window · lab-modem' });
     expect(await within(dialog).findByText(/115200: Nokia's documentation/)).toBeInTheDocument();
@@ -203,6 +202,15 @@ describe('device menu, tree and watch (D-099)', () => {
     const sent = calls.find((c) => c.url === '/api/devices/fw/license-plan');
     expect(JSON.parse(String(sent?.init?.body))).toEqual({ version_id: 'lic1' });
     expect(calls.find((c) => c.url === '/api/devices/fw/license')?.init?.body).toBeInstanceOf(FormData);
+  });
+});
+
+describe('the device page copies its addresses (D-145)', () => {
+  it('a copy button next to the bench address and the network address', async () => {
+    mockApi({ '/devices/sw': { ...sw, network_address: '198.51.100.11' }, '/projects/p1': project });
+    renderAt('/devices/sw');
+    expect(await screen.findByRole('button', { name: 'Copy the bench address' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy the network address' })).toBeInTheDocument();
   });
 });
 

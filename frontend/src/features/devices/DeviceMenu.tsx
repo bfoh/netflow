@@ -1,9 +1,9 @@
 import { ActionIcon, Button, FileInput, Group, Menu, Modal, Stack, Table, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconActivity, IconCertificate, IconClipboard, IconDots, IconDownload, IconExternalLink, IconFileText, IconInfoCircle, IconListSearch, IconPlugConnected,
+  IconCertificate, IconClipboard, IconDots, IconDownload, IconExternalLink, IconFileText, IconInfoCircle, IconListSearch, IconPlugConnected,
   IconPower, IconRocket, IconTerminal, IconTerminal2, IconTrash, IconWaveSine, IconWorld, IconEdit } from '@tabler/icons-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { DialogError } from '../../components/ConfirmDialog';
@@ -14,7 +14,7 @@ import { SafetyHint } from '../../components/SafetyHint';
 import { api, sshOpened } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import { factLabel, MAIN_FACTS } from '../../services/labels';
-import { reportResult, showError, showSuccess } from '../../services/notify';
+import { reportResult, showSuccess } from '../../services/notify';
 import type { Device } from '../../types/api';
 import { paths } from '../../paths';
 import { connectionOf, waysOf } from './connection';
@@ -60,8 +60,6 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   const safetyWhy = writesOff ? 'Real-device changes are off: turn them on first (above).' : null;
   const [licenseOpen, license] = useDisclosure();
   const [licenseFile, setLicenseFile] = useState<File | null>(null);
-  const waiting = useRef<number | null>(null);
-  useEffect(() => () => { if (waiting.current) window.clearInterval(waiting.current); }, []);
 
   // Green only when it worked; red with the reason and what to do otherwise (D-139).
   const run = useAction(({ op }: { op: string }) => api.runOperation(device.id, op), undefined);
@@ -88,51 +86,31 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
     return api.licensePlan(device.id, stored.id);
   }, undefined, { errorInDialog: true });
 
-  const waitUntilAnswers = () => {
-    if (waiting.current) window.clearInterval(waiting.current);
-    let tries = 0;
-    showSuccess(`Watching ${device.name}: you will be told when it answers (up to 10 minutes)`);
-    waiting.current = window.setInterval(() => {
-      tries += 1;
-      void api.reachability(device.project_id).then((rs) => {
-        const me = rs.find((r) => r.device_id === device.id);
-        if (me?.state === 'answers' || me?.state === 'simulated') {
-          showSuccess(`${device.name} answers at ${me.address}`);
-          window.clearInterval(waiting.current!); waiting.current = null;
-        } else if (tries >= 60) {
-          showError(`${device.name} did not answer within 10 minutes`);
-          window.clearInterval(waiting.current!); waiting.current = null;
-        }
-      }).catch(() => undefined);
-    }, 10_000);
-  };
 
   return (
     <>
-      <Menu position="bottom-end" withinPortal>
+      {/* Fits the window (D-145): when it fits on neither side it opens on the side with more room
+          (Mantine's default keeps it below), its height is capped to the space there and it
+          scrolls inside itself. */}
+      <Menu position="bottom-end" withinPortal
+        middlewares={{ flip: { fallbackStrategy: 'bestFit' }, shift: true, size: { padding: 8 } }}>
         <Menu.Target><ActionIcon variant={size === 'lg' ? 'default' : 'subtle'} size={size === 'lg' ? 'lg' : 'md'}
           aria-label={`Actions for ${device.name}`} data-device-menu=""><IconDots size={size === 'lg' ? 18 : 16} /></ActionIcon></Menu.Target>
-        <Menu.Dropdown>
+        <Menu.Dropdown style={{ overflowY: 'auto' }} data-device-menu-dropdown="">
           <Menu.Label>{device.name}</Menu.Label>
           {device.network_address && <Menu.Label>Network {device.network_address} · bench {device.management_address || 'console cable'}</Menu.Label>}
           {real && hasSsh && address && <Menu.Item leftSection={<IconTerminal size={14} />} onClick={() => ssh.mutate(undefined)}>Open SSH window</Menu.Item>}
           {real && <Menu.Item leftSection={<IconTerminal2 size={14} />} onClick={consoleWindow.open}>Open console window…</Menu.Item>}
           {real && address && <Menu.Item leftSection={<IconWorld size={14} />} component="a" href={`https://${address}`} target="_blank"
             rel="noreferrer" rightSection={<IconExternalLink size={12} />}>Open web page</Menu.Item>}
-          {ways.map((w) => <Menu.Item key={w.via} leftSection={<IconClipboard size={14} />}
-            onClick={() => void navigator.clipboard?.writeText(w.address).then(() => showSuccess(`Copied ${w.address}`))}>
-            {ways.length > 1 ? `Copy ${w.via} address` : 'Copy address'}</Menu.Item>)}
           <Menu.Divider />
           <Menu.Item leftSection={<IconInfoCircle size={14} />} onClick={() => check.mutate(undefined, { onSuccess: setInfo })}>Read information</Menu.Item>
           <Menu.Item leftSection={<IconPlugConnected size={14} />} onClick={() => runOp('check_reachability')}>Test connection</Menu.Item>
           {can(device, 'supports_service_discovery') && <Menu.Item leftSection={<IconListSearch size={14} />} onClick={servicesWindow.open}>
             Find its management services…</Menu.Item>}
-          {ways.length > 0 && <Menu.Item leftSection={<IconActivity size={14} />} onClick={waitUntilAnswers}>Wait until it answers</Menu.Item>}
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping and traceroute…</Menu.Item>
           <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => runOp('backup_configuration')}>Back up now</Menu.Item>
-          <Menu.Item component={Link} to={paths.device(device.id, 'files')} leftSection={<IconFileText size={14} />}>Files and compare</Menu.Item>
           {stagedByHand(device) && <ScfMenuItem device={device} />}
-          <Menu.Item component={Link} to={paths.device(device.id, 'log')} leftSection={<IconActivity size={14} />}>Device log</Menu.Item>
           <Menu.Label>Changes the device (approved plan)</Menu.Label>
           {can(device, 'supports_restart') && <Menu.Item leftSection={<IconPower size={14} />} onClick={restart.open}>Restart…</Menu.Item>}
           {can(device, 'supports_license_file') && <Menu.Item leftSection={<IconCertificate size={14} />} onClick={license.open}>Load license…</Menu.Item>}
@@ -147,9 +125,10 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
             {can(device, 'supports_guided_staging') ? 'Load a new SCF…' : 'Load a new configuration…'}</Menu.Item>}
           {!staged && <Menu.Item leftSection={<IconRocket size={14} />}
               onClick={() => void navigate(paths.planNew({ system: device.project_id, devices: device.id }))}>Make a plan…</Menu.Item>}
-          {onEdit && <><Menu.Divider />
+          {(onEdit || onDelete) && <Menu.Divider />}
+          {onEdit && <>
             <ReasonMenuItem reason="A plan is changing it now." leftSection={<IconEdit size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onEdit}>Edit device…</ReasonMenuItem></>}
-          {onDelete && <><Menu.Divider />
+          {onDelete && <>
             <ReasonMenuItem reason="A plan is changing it now." color="red" leftSection={<IconTrash size={14} />} disabled={!!device.locked_by_deployment_id} onClick={onDelete}>Delete…</ReasonMenuItem></>}
         </Menu.Dropdown>
       </Menu>
