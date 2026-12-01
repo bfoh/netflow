@@ -2355,3 +2355,17 @@ not check host keys anyway (D-098), so allowing the SHA-1 signature of the host 
 nothing away that was checked. UNDM's own SSH client (paramiko 3.5, used by Test connection
 and Read information) accepts `ssh-rsa` already. If the window then stops at the cipher or MAC,
 its message names what the unit offers and that is added the same way. Answers Q-70.
+
+### D-138 Add device: a console-only model needs no address; the button says what is missing (2026-12-01, v104)
+
+**Bench:** system page → **Add device**, a real 7705 SAR-Hmc with its name and login: **Add
+device** stayed grey with no reason. The form required an address for every real device, but
+the modem is reached over its console cable only (the wizard adds it without one, D-112) and
+the API accepts that.
+
+**Decision.** In the Add device dialog the address is optional for a model whose real driver
+is console-only (serial console, no SSH); its description says its network address is set on
+the In the network tab after staging. **Connects by** follows the driver (console → Serial
+console, its portal by hand → HTTPS, else SSH) until a person changes it, and the caution says
+how UNDM connects. The button says the first thing missing (model, name, address, a model UNDM
+cannot reach for real), like every other button (D-119).

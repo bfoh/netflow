@@ -5,18 +5,21 @@ import { useState } from 'react';
 import { DialogError } from '../../components/ConfirmDialog';
 import { useAction, useCredentialRefs, useDeviceModels, useDrivers } from '../../hooks/queries';
 import { api } from '../../services/api';
+import type { DeviceInput } from '../../types/api';
 import { driverLabel } from '../../services/labels';
 import { addressProblem } from '../../services/validation';
 import { ROLES } from '../stage/roles';
 import { Notice } from '../../components/Notice';
 import { Hint } from '../../components/Hint';
+import { ReasonButton } from '../../components/ReasonButton';
 
 const PROTOCOLS = [
   { value: 'ssh', label: 'SSH' }, { value: 'https_api', label: 'HTTPS API' },
   { value: 'netconf', label: 'NETCONF' }, { value: 'serial', label: 'Serial console' },
 ];
 
-const empty = { name: '', role: '', management_address: '', management_protocol: 'ssh', site: '', rack_location: '', notes: '' };
+// management_protocol '' follows the driver's own transport until a person chooses one.
+const empty = { name: '', role: '', management_address: '', management_protocol: '', site: '', rack_location: '', notes: '' };
 
 export function AddDeviceModal({ projectId, opened, onClose }:
   { projectId: string; opened: boolean; onClose: () => void }) {
@@ -32,13 +35,27 @@ export function AddDeviceModal({ projectId, opened, onClose }:
   const isSim = (id: string) => drivers.data?.find((d) => d.driver_id === id)?.simulated ?? id.startsWith('mock.');
   const driverId = model?.drivers.find((id) => (kind === 'simulated' ? isSim(id) : !isSim(id)));
   const driver = drivers.data?.find((d) => d.driver_id === driverId);
+  // Reached over its console cable only (the modem): no address from the factory; its network
+  // address is set after staging on the In the network tab (D-138).
+  const consoleOnly = !!driver && driver.capabilities.includes('supports_serial_console')
+    && !driver.capabilities.includes('supports_ssh');
   const set = (k: keyof typeof empty) => (e: { currentTarget: { value: string } }) =>
     setForm({ ...form, [k]: e.currentTarget.value });
+  // How it connects follows its driver; a person can still change it.
+  const protocol = form.management_protocol || protocolOf(driver?.transport);
+  const example = ROLES.find((r) => r.model === model?.model)?.address;
+  const addressError = form.management_address.trim() ? addressProblem(form.management_address) : null;
+  const reason = !model ? 'Choose the device model.'
+    : !driverId ? `UNDM cannot reach a real ${model.model} yet: choose Simulated device.`
+    : !form.name.trim() ? 'Type its name.'
+    : addressError ? addressError
+    : kind === 'real' && !consoleOnly && !form.management_address.trim() ? 'Type its address: UNDM reaches it there.'
+    : null;
 
   const submit = () => {
     if (!model || !driverId) return;
     create.mutate({
-      ...form,
+      ...form, management_protocol: protocol as DeviceInput['management_protocol'],
       manufacturer: model.manufacturer, product_family: model.product_family, model: model.model,
       category: model.category, os_family: model.os_family, driver_id: driverId,
       environment: kind === 'simulated' ? 'simulated' : 'lab',
@@ -65,19 +82,21 @@ export function AddDeviceModal({ projectId, opened, onClose }:
           driverId ? (
             <Notice kind="caution" compact title="Real device: use isolated test equipment"
               details={driver?.notes.length ? <ul style={{ margin: 0, paddingLeft: 18 }}>{driver.notes.map((n) => <li key={n}>{n}</li>)}</ul> : undefined}>
-              UNDM connects over SSH ({driverLabel(driverId, drivers.data)}). Reading is always allowed; changes need an approved
-              plan and Real-device changes on (Settings → Safety).
+              UNDM connects {connectsWords(driver?.transport)} ({driverLabel(driverId, drivers.data)}). Reading is always allowed;
+              changes need an approved plan and Real-device changes on (Settings → Safety).
             </Notice>
           ) : <Hint>UNDM cannot reach a real {model.model} yet: only a simulated one can be added.</Hint>
         )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <TextInput label="Device name" required value={form.name} onChange={set('name')} />
           <TextInput label="Role" placeholder="e.g. LTE switch" value={form.role} onChange={set('role')} />
-          <TextInput label="Address" description="The address UNDM reaches it at (factory address for a new unit)"
-            placeholder={`e.g. ${ROLES.find((r) => r.model === model?.model)?.address ?? '192.0.2.1'}`}
-            value={form.management_address} onChange={set('management_address')} error={addressProblem(form.management_address)} />
-          <Select label="Connects by" data={PROTOCOLS} value={form.management_protocol}
-            onChange={(v) => setForm({ ...form, management_protocol: v ?? 'ssh' })} />
+          <TextInput label="Address" description={consoleOnly
+            ? 'Reached over its console cable: no address needed. After staging, its network address is set on the In the network tab.'
+            : 'The address UNDM reaches it at (factory address for a new unit)'}
+            placeholder={consoleOnly ? 'None (console cable)' : `e.g. ${example || '192.0.2.1'}`}
+            value={form.management_address} onChange={set('management_address')} error={addressError} />
+          <Select label="Connects by" data={PROTOCOLS} value={protocol}
+            onChange={(v) => setForm({ ...form, management_protocol: v ?? '' })} />
           <TextInput label="Site" value={form.site} onChange={set('site')} />
           <TextInput label="Rack / physical location" value={form.rack_location} onChange={set('rack_location')} />
           {kind === 'real' && (
@@ -90,9 +109,23 @@ export function AddDeviceModal({ projectId, opened, onClose }:
         <DialogError error={create.error} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} loading={create.isPending} disabled={!model || !driverId || !form.name.trim() || !!addressProblem(form.management_address) || (kind === 'real' && !form.management_address.trim())}>Add device</Button>
+          <ReasonButton onClick={submit} loading={create.isPending} disabled={!!reason} reason={reason}>Add device</ReasonButton>
         </Group>
       </Stack>
     </Modal>
   );
+}
+
+/** "Connects by" for a driver's transport (its DriverInfo): console, its portal by hand, or SSH. */
+function protocolOf(transport?: string): string {
+  if (!transport) return 'ssh';
+  if (transport.startsWith('console')) return 'serial';
+  if (transport.startsWith('https')) return 'https_api';
+  return 'ssh';
+}
+
+function connectsWords(transport?: string): string {
+  if (transport?.startsWith('console')) return 'over its console cable';
+  if (transport?.includes('by hand')) return 'only to check its portal: a person stages it by hand';
+  return 'over SSH';
 }

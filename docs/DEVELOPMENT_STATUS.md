@@ -1,6 +1,7 @@
 # Development Status
 
-_Last updated: 2026-11-30 — v103, the modem's SSH window allows the ssh-rsa host key its unit
+_Last updated: 2026-12-01 — v104, Add device takes a console-only modem without an address
+and says what is missing (D-138). 2026-11-30 — v103, the modem's SSH window allows the ssh-rsa host key its unit
 offers (D-137). v102, an SSH window that cannot connect keeps its last message,
 and UNDM checks the SSH port before opening it (D-136). v101, each device is reached at its network address (through the BFW)
 and at its bench address, the network address first; no move between the bench and the network;
