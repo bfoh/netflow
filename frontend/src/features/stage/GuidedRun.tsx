@@ -14,6 +14,7 @@ import { type Choice, planSteps } from './choices';
 import type { Role } from './roles';
 import { ReasonButton } from '../../components/ReasonButton';
 import { paths } from '../../paths';
+import { ScfDownload } from '../files/ScfDownload';
 
 const short = (sha: string | null) => (sha ? `${sha.slice(0, 12)}…` : '');
 /** What to write in a step's note: copied from the portal's screen (UNDM does not know its menus). */
@@ -78,6 +79,20 @@ export function GuidedRun({ role, device, choice }: { role: Role; device: Device
               rightSection={<IconExternalLink size={12} />}>Open its portal</Button>
             <Text size="xs" c="dimmed">UNDM never logs in to it: you log in and work in the portal; UNDM records each step.</Text>
           </Group>
+        )}
+        {/* What the person takes to the portal, outside UNDM, from the start (D-143). */}
+        {(image || scf) && (
+          <Stack gap={4}>
+            <Text size="sm" fw={600}>For the portal</Text>
+            {image && (
+              <Group gap="xs" wrap="wrap">
+                <Button size="xs" variant="light" component="a" href={api.firmwareFileUrl(image.id)} download
+                  leftSection={<IconDownload size={14} />}>Download the software package</Button>
+                <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{image.filename} · {image.version}</Text>
+              </Group>
+            )}
+            {scf && <ScfDownload device={device} version={scf} />}
+          </Stack>
         )}
         {missing.length > 0 && <InlineStatus tone="warning" size="xs">Still needed: {missing.join(', ')} (<Anchor component={Link} to={paths.stage(device.project_id, 1)} size="xs">step 2</Anchor>).</InlineStatus>}
         {steps.map((s, i) => (

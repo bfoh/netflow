@@ -1,3 +1,4 @@
+import { api } from '../../services/api';
 import type { ConfigVersion, Device } from '../../types/api';
 import { fmtDate } from '../../services/format';
 import { assignRoles, ROLES, type RoleKey } from '../stage/roles';
@@ -40,3 +41,12 @@ export function fileCaution(v: Pick<ConfigVersion, 'verification'>): string | nu
     default: return v.verification.replaceAll('_', ' ');
   }
 }
+
+/** A device staged by hand in its own portal (the Flexi BBU, D-117). */
+export const stagedByHand = (device: Device) => device.capabilities.includes('supports_guided_staging');
+
+/** Its newest file that is not a backup: the SCF it gets. Lists come newest first. */
+export const latestFile = (files: ConfigVersion[] | undefined) => (files ?? []).find((v) => v.kind !== 'backup');
+
+/** The address of the file as it is handed out: byte for byte as the team writes it, under its own name. */
+export const handedOutUrl = (device: Device, version: ConfigVersion) => api.guidedFileUrl(device.id, version.id);

@@ -2506,3 +2506,21 @@ saying what to do next ("Go on to step 4.", "Still to do in step 4", "Stage a sy
   form's driver field says what it is; a team model's role is chosen from the team's roles.
 
 Phases 1–3 of the audit (D-139, D-141, D-142) are done.
+
+### D-143 The Flexi BBU's SCF can be downloaded wherever it is shown (2026-12-01, v109)
+
+**Bench:** the BBU is staged by hand in its own portal (D-117), outside UNDM, so the person needs
+its SCF as a file. UNDM handed it out only in step 4 once the SCF step was the next one (after the
+portal check and the software step were recorded) and in step 2's zip; the device's Files tab
+downloaded a `.txt` copy of the stored text under another name.
+
+**Decision.** One **Download the SCF** button (`features/files/ScfDownload.tsx`) for a device staged
+by hand, using the existing byte-exact download (`GET /api/devices/{id}/guided-file/{version}`:
+the SCF's own name, written as the team writes it, the same bytes as step 2's zip):
+- Stage a system, step 1: on the BBU's card as soon as it has a file;
+- step 2: under its SCF;
+- step 4: **For the portal** at the top of its card from the start — the software package and the
+  SCF — besides the links in the steps;
+- its device page, Files tab: the Download button and each row's download;
+- its device menu (⋯): **Download its SCF**, or the reason when it has none yet.
+No backend change. Other devices keep their downloads as before.

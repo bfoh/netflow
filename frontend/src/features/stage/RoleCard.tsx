@@ -11,6 +11,7 @@ import { api } from '../../services/api';
 import type { ConfigVersion, Device, GeneratedFile } from '../../types/api';
 import { fmtDate } from '../../services/format';
 import { FileSource } from '../files/FileSource';
+import { ScfDownload } from '../files/ScfDownload';
 import { fileOrigin } from '../files/fileWords';
 import { TEMPLATE_ROLES } from './zone';
 import { LoginSelect } from '../logins/LoginSelect';
@@ -93,6 +94,8 @@ export function RoleCard({ role, device, projectId, systemName, simulated, devic
               {latest
                 ? <Text size="xs">{latest.reference || 'file'} · {fileOrigin(latest)} · {fmtDate(latest.created_at)}</Text>
                 : files.data && <Text size="xs" c="dimmed">No file yet.</Text>}
+              {/* Loaded by a person in its portal, outside UNDM (D-143): the file to take there. */}
+              {latest && role.guided && <ScfDownload device={device} version={latest} name={false} />}
               <FileSource device={device} compact zoneHere onMade={onFiles} />
             </Stack>
           )}

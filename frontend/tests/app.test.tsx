@@ -1347,7 +1347,8 @@ describe('the Flexi BBU: staged by hand in its portal, guided and recorded (D-11
     renderAt('/stage/p1?step=3');
     expect(await screen.findByText('2. Software package loaded and in use')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open its portal' })).toHaveAttribute('href', 'https://192.0.2.129');
-    expect(await screen.findByText('SBTS_EXAMPLE.zip · SBTS-EXAMPLE')).toBeInTheDocument();
+    // At the top for the portal (D-143) and in its step.
+    expect(await screen.findAllByText('SBTS_EXAMPLE.zip · SBTS-EXAMPLE')).toHaveLength(2);
     expect(screen.getByRole('link', { name: /Download it from UNDM/ })).toHaveAttribute('href', '/api/firmware/images/img1/file');
     expect(screen.queryByRole('button', { name: 'Check and run…' })).not.toBeInTheDocument();
     const doneButton = screen.getByRole('button', { name: 'Done' });
@@ -1358,6 +1359,53 @@ describe('the Flexi BBU: staged by hand in its portal, guided and recorded (D-11
     const sent = calls.find((c) => c.url === '/api/devices/b1/guided/software');
     expect(JSON.parse(String(sent?.init?.body))).toEqual({ note: 'Software page; shows SBTS-EXAMPLE', image_id: 'img1', version_id: 'v1' });
     window.localStorage.removeItem('undm.stage.p1');
+  });
+
+  it('its SCF is downloaded for the portal from step 1, step 2, step 4, its Files tab and its menu (D-143)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const href = '/api/devices/b1/guided-file/v1';
+    window.localStorage.setItem('undm.stage.p1', JSON.stringify({ bbu: { firstLogin: false, imageId: 'img1', allowDowngrade: false,
+      alsoSecondary: false, baseId: null, siteId: null, fileId: 'v1', loginAfter: null, secrets: {} } }));
+    mockApi({ '/projects/p1': project, '/projects/p1/devices': [bbu], '/projects/p1/staging-plans': [], '/devices/b1/guided': guided(0),
+      '/firmware/images': [image], '/devices/b1/configs': [scf], '/configs/v1': { ...scf, text: '<raml/>' }, '/devices/b1': bbu });
+    // Step 4: the files for the portal from the start, before its SCF step is reached.
+    let view = renderAt('/stage/p1?step=3');
+    expect(await screen.findByRole('link', { name: 'Download the SCF' })).toHaveAttribute('href', href);
+    expect(screen.getByRole('link', { name: 'Download the software package' })).toHaveAttribute('href', '/api/firmware/images/img1/file');
+    view.unmount();
+    // Step 1: on its card, once it has a file.
+    view = renderAt('/stage/p1?step=0');
+    expect(await screen.findByRole('link', { name: 'Download the SCF' })).toHaveAttribute('href', href);
+    view.unmount();
+    // Step 2: under its file.
+    view = renderAt('/stage/p1?step=1');
+    expect(await screen.findByRole('link', { name: 'Download the SCF' })).toHaveAttribute('href', href);
+    view.unmount();
+    // Its Files tab: byte for byte under its own name, not a .txt copy.
+    view = renderAt('/devices/b1?tab=files');
+    expect(await screen.findByRole('link', { name: 'Download the SCF' })).toHaveAttribute('href', href);
+    expect(screen.getByRole('link', { name: /^Download Full_scf_MRBTS-7_x.xml/ })).toHaveAttribute('href', href);
+    view.unmount();
+    // Its menu (⋯).
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-bbu' }));
+    // Its files are read when the menu opens; then the item is the download itself.
+    await vi.waitFor(() => expect(screen.getByRole('menuitem', { name: 'Download its SCF', hidden: true })).toHaveAttribute('href', href));
+    window.localStorage.removeItem('undm.stage.p1');
+  });
+
+  it('its menu says how to get an SCF when it has none yet (D-143)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    mockApi({ '/projects/p1': project, '/projects/p1/devices': [bbu], '/devices/b1/configs': [] });
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-bbu' }));
+    const item = await screen.findByRole('menuitem', { name: /Download its SCF/ });
+    await new Promise((r) => setTimeout(r, 500));
+    console.log('ITEM', item.textContent);
+    expect(item).toBeDisabled();
+    expect(await within(item).findByText('No SCF yet: make it on its Files tab or in Stage a system.')).toBeInTheDocument();
   });
 
   it('the report lists the steps, and the BBU counts as staged once all are recorded', async () => {

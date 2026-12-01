@@ -17,6 +17,8 @@ import { showError, showSuccess } from '../../services/notify';
 import { FileSource, ImportFileButton } from '../files/FileSource';
 import { fileCaution, fileLabel, fileOrigin, fromTeamTemplate, isTeamModel } from '../files/fileWords';
 import { platformLabel } from '../../services/labels';
+import { ScfDownload } from '../files/ScfDownload';
+import { handedOutUrl, stagedByHand } from '../files/fileWords';
 import { paths } from '../../paths';
 
 const label = (v: ConfigVersion) => fileLabel(v);
@@ -70,6 +72,7 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
   // The team's devices get their files from the team's templates or by import (D-139);
   // other models can also have one made from their Intended settings.
   const team = isTeamModel(device);
+  const byHand = stagedByHand(device);
   const made = (m: GeneratedFile[] | ConfigVersion) => {
     setIssues(null);
     const id = Array.isArray(m) ? m[m.length - 1]?.version_id : m.id;
@@ -133,8 +136,11 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
                   <CopyButton value={shown.data.text ?? ''}>
                     {({ copied, copy }) => <Button size="xs" variant="default" leftSection={<IconCopy size={14} />} onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>}
                   </CopyButton>
-                  <Button size="xs" variant="default" leftSection={<IconDownload size={14} />}
-                    onClick={() => downloadText(`${device.name}-${shown.data!.kind}-${shown.data!.sha256.slice(0, 8)}.txt`, shown.data!.text ?? '')}>Download</Button>
+                  {/* A hand-staged device (the BBU) gets its file as the portal takes it: byte for byte, its own name (D-143). */}
+                  {byHand && shown.data.kind !== 'backup'
+                    ? <ScfDownload device={device} version={shown.data} name={false} />
+                    : <Button size="xs" variant="default" leftSection={<IconDownload size={14} />}
+                      onClick={() => downloadText(`${device.name}-${shown.data!.kind}-${shown.data!.sha256.slice(0, 8)}.txt`, shown.data!.text ?? '')}>Download</Button>}
                 </Group>
               </>
             )}
@@ -163,10 +169,13 @@ export function ConfigWorkbench({ device, initialVersion = null }: { device: Dev
                     <Table.Td>{fmtDate(v.created_at)}</Table.Td><Table.Td>{fileOrigin(v)}</Table.Td>
                     <Table.Td>{v.created_by}</Table.Td><Table.Td>{v.reference || '—'}</Table.Td>
                     <Table.Td w={40}>
-                      <ActionIcon variant="subtle" aria-label={`Download ${v.reference || fileOrigin(v)} of ${fmtDate(v.created_at)}`}
-                        onClick={(e) => { e.stopPropagation(); void api.config(v.id).then((full) =>
-                          downloadText(`${device.name}-${v.kind}-${v.sha256.slice(0, 8)}.txt`, full.text ?? '')); }}>
-                        <IconDownload size={16} /></ActionIcon>
+                      {byHand && v.kind !== 'backup'
+                        ? <ActionIcon variant="subtle" component="a" href={handedOutUrl(device, v)} download onClick={(e) => e.stopPropagation()}
+                          aria-label={`Download ${v.reference || fileOrigin(v)} of ${fmtDate(v.created_at)}`}><IconDownload size={16} /></ActionIcon>
+                        : <ActionIcon variant="subtle" aria-label={`Download ${v.reference || fileOrigin(v)} of ${fmtDate(v.created_at)}`}
+                          onClick={(e) => { e.stopPropagation(); void api.config(v.id).then((full) =>
+                            downloadText(`${device.name}-${v.kind}-${v.sha256.slice(0, 8)}.txt`, full.text ?? '')); }}>
+                          <IconDownload size={16} /></ActionIcon>}
                     </Table.Td>
                   </Table.Tr>
                 ))}

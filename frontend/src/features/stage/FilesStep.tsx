@@ -12,6 +12,8 @@ import { api } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import type { Device, FirmwareImage, Project } from '../../types/api';
 import { LoginSelect } from '../logins/LoginSelect';
+import { ScfDownload } from '../files/ScfDownload';
+import { stagedByHand } from '../files/fileWords';
 import { keptPreviousLogin, type Choice, type Choices, EMPTY_CHOICE, planSteps } from './choices';
 import { GeneratePanel } from './GeneratePanel';
 import { FileSource } from '../files/FileSource';
@@ -50,6 +52,8 @@ function FilePick({ device, label, description, value, onChange, secrets, onSecr
         <FileButton onChange={(f) => { if (f) imp.mutate(f, { onSuccess: (v) => onChange(v.id) }); }}>
           {(props) => <Button {...props} variant="light" leftSection={<IconUpload size={14} />} loading={imp.isPending}>Import a file…</Button>}
         </FileButton>
+        {/* Loaded by a person in its portal, outside UNDM (D-143). */}
+        {stagedByHand(device) && chosen.data && <ScfDownload device={device} version={chosen.data} name={false} />}
       </Stack>
       {report && (
         <Text size="xs" c={report.problems.length || report.blocked_reason ? 'red' : 'dimmed'}>

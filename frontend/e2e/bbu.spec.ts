@@ -18,8 +18,9 @@ test('the Flexi BBU is staged by hand with the guided steps', async ({ page, req
     vendor_sha256: createHash('sha256').update(pkg).digest('hex'),
     file: { name: `SBTS_E2E_${id}.zip`, mimeType: 'application/zip', buffer: pkg } } })).json();
   await request.post(`/api/firmware/images/${img.id}/approve`);
+  const scfText = '<?xml version="1.0"?>\n<raml version="2.1"><cmData type="actual"/></raml>\n';
   const scf = await (await request.post(`/api/devices/${bbu.id}/configs/import`, { data: {
-    filename: `scf_e2e_${id}.xml`, text: '<?xml version="1.0"?>\n<raml version="2.1"><cmData type="actual"/></raml>\n' } })).json();
+    filename: `scf_e2e_${id}.xml`, text: scfText } })).json();
   await page.addInitScript(([pid, image, file]) => {
     window.localStorage.setItem(`undm.stage.${pid}`, JSON.stringify({ bbu: { firstLogin: false, imageId: image, allowDowngrade: false,
       alsoSecondary: false, baseId: null, siteId: null, fileId: file, loginAfter: null, secrets: {} } }));
@@ -27,11 +28,18 @@ test('the Flexi BBU is staged by hand with the guided steps', async ({ page, req
 
   await page.goto(`/stage/${p.id}?step=3`);
   const card = page.locator('.mantine-Card-root', { hasText: name });
+  // D-143: the files for the portal are there from the start, the SCF as the portal takes it.
+  const scfLink = card.getByRole('link', { name: 'Download the SCF' });
+  await expect(scfLink).toHaveAttribute('href', `/api/devices/${bbu.id}/guided-file/${scf.id}`);
+  const handed = await request.get((await scfLink.getAttribute('href'))!);
+  expect(handed.headers()['content-disposition']).toContain(`scf_e2e_${id}.xml`);
+  expect(await handed.text()).toBe(scfText);
+  await expect(card.getByRole('link', { name: 'Download the software package' })).toHaveAttribute('href', `/api/firmware/images/${img.id}/file`);
   await card.getByRole('button', { name: 'Check now' }).click();
-  await expect(card.getByText(`SBTS_E2E_${id}.zip · SBTS-E2E-${id}`)).toBeVisible();
+  await expect(card.getByText(`SBTS_E2E_${id}.zip · SBTS-E2E-${id}`).last()).toBeVisible();
   await card.getByLabel('Where in the portal, and the version it shows now').fill('Software page; shows the new version');
   await card.getByRole('button', { name: 'Done' }).click();
-  await expect(card.getByText(`scf_e2e_${id}.xml`)).toBeVisible();
+  await expect(card.getByText(`scf_e2e_${id}.xml`).last()).toBeVisible();
   await card.getByLabel('Where in the portal, and what it reported').fill('Commissioning; activated');
   await card.getByRole('button', { name: 'Done' }).click();
   await card.getByLabel('What the portal shows').fill('On air, no alarms');

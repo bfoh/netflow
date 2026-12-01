@@ -1,14 +1,15 @@
 import { ActionIcon, Button, FileInput, Group, Menu, Modal, Stack, Table, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconActivity, IconCertificate, IconClipboard, IconDots, IconExternalLink, IconFileText, IconInfoCircle, IconListSearch, IconPlugConnected,
+  IconActivity, IconCertificate, IconClipboard, IconDots, IconDownload, IconExternalLink, IconFileText, IconInfoCircle, IconListSearch, IconPlugConnected,
   IconPower, IconRocket, IconTerminal, IconTerminal2, IconTrash, IconWaveSine, IconWorld, IconEdit } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { DialogError } from '../../components/ConfirmDialog';
 import { Notice } from '../../components/Notice';
-import { useAction, usePolicy } from '../../hooks/queries';
+import { useAction, useConfigs, usePolicy } from '../../hooks/queries';
+import { handedOutUrl, latestFile, stagedByHand } from '../files/fileWords';
 import { SafetyHint } from '../../components/SafetyHint';
 import { api, sshOpened } from '../../services/api';
 import { fmtDate } from '../../services/format';
@@ -24,6 +25,17 @@ import { ReasonMenuItem } from '../../components/ReasonMenuItem';
 import { ReasonButton } from '../../components/ReasonButton';
 
 const can = (d: Device, c: string) => d.capabilities.includes(c);
+
+/** The SCF of a device staged by hand in its portal (the BBU, D-143), for taking to the portal.
+ *  Mounted only while the menu is open, so its files are read then. */
+function ScfMenuItem({ device }: { device: Device }) {
+  const files = useConfigs(device.id);
+  const scf = latestFile(files.data);
+  return scf
+    ? <Menu.Item component="a" href={handedOutUrl(device, scf)} download leftSection={<IconDownload size={14} />}>Download its SCF</Menu.Item>
+    : <ReasonMenuItem disabled leftSection={<IconDownload size={14} />}
+      reason={files.isLoading ? 'Looking for it…' : 'No SCF yet: make it on its Files tab or in Stage a system.'}>Download its SCF</ReasonMenuItem>;
+}
 
 /**
  * One menu for a device, everywhere it is listed (D-099): the "⋯" button, and a right-click
@@ -119,6 +131,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping and traceroute…</Menu.Item>
           <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => runOp('backup_configuration')}>Back up now</Menu.Item>
           <Menu.Item component={Link} to={paths.device(device.id, 'files')} leftSection={<IconFileText size={14} />}>Files and compare</Menu.Item>
+          {stagedByHand(device) && <ScfMenuItem device={device} />}
           <Menu.Item component={Link} to={paths.device(device.id, 'log')} leftSection={<IconActivity size={14} />}>Device log</Menu.Item>
           <Menu.Label>Changes the device (approved plan)</Menu.Label>
           {can(device, 'supports_restart') && <Menu.Item leftSection={<IconPower size={14} />} onClick={restart.open}>Restart…</Menu.Item>}

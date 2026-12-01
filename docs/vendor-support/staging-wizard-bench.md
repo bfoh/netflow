@@ -44,6 +44,14 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v109: the BBU's SCF to take to its portal (D-143)
+1. Run the updater; refresh the browser (no backend change, no restart needed).
+2. Stage a system → step 1: the BBU's card has **Download the SCF** once its file is made.
+3. Step 4: the BBU's card starts with **For the portal**: **Download the software package** and
+   **Download the SCF**, before any step is recorded.
+4. The BBU's menu (⋯) → **Download its SCF**; its Files tab downloads the same file. The file has
+   the SCF's own name and is the same as the one in step 2's zip.
+
 ## What is new in v108: always a next step (D-142)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. **Settings → Safety** → **Production devices**: Log in to production devices and Plans on
