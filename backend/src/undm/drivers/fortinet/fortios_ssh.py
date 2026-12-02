@@ -388,10 +388,9 @@ class FortiOSSsh(SshCliDriver):
         if self._restarting:
             self.disconnect()
         if transfer is None:
-            return OperationResult.failed(
-                op, f"The FortiGate did not request the {what} from UNDM's TFTP server "
-                    f"({talk.detail or 'it returned to its prompt'}). Check its output below, "
-                    "this PC's firewall (inbound UDP 69) and the cabling/addresses.", diagnostics)
+            message, more = self._not_requested("The FortiGate", f"the {what}", name, server_ip,
+                                                talk.detail, talk.output)
+            return OperationResult.failed(op, message, {**diagnostics, **more})
         if not transfer.completed:
             return OperationResult.failed(
                 op, f"Transfer incomplete ({transfer.bytes_sent} of {transfer.size} bytes"

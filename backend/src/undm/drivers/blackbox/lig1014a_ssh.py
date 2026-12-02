@@ -49,6 +49,7 @@ from undm.drivers.base import (
     FileAddresses,
     FirmwareImageRef,
     OperationResult,
+    TransferInfo,
 )
 from undm.drivers.blackbox.config_files import RELOAD_NOTES as BLACKBOX_RELOAD_NOTES
 from undm.drivers.blackbox.config_files import blackbox_file_addresses, inspect_blackbox_config
@@ -77,6 +78,9 @@ def _field(name: str, text: str) -> str:
 class BlackBoxLig1014aSsh(SshCliDriver):
     """Black Box LIG1014A industrial switch, SSH CLI."""
     reload_notes = BLACKBOX_RELOAD_NOTES
+    secondary_check_note = "Check 'show version' (Active and Alternate Image) on the switch"
+    # Its other bank is filled by a second upgrade, after which it restarts (D-110).
+    secondary_restarts = True
 
     netmiko_device_type = "generic"
     facts_commands = ("show version",)
@@ -94,6 +98,8 @@ class BlackBoxLig1014aSsh(SshCliDriver):
     restart_grace: ClassVar[float] = 180.0  # back at the prompt after an upgrade: wait this
     #                                         long for a restart the switch starts by itself
     command_quiet: ClassVar[float] = 20.0
+    # How long the switch may take to make its first request for an image (D-146).
+    first_request_wait: ClassVar[float] = 60.0
     info = DriverInfo(
         driver_id="ssh.blackbox.lig1014a",
         vendor="Black Box",
@@ -278,16 +284,29 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         if not _SWITCH_FILE_NAME.fullmatch(name):
             name = f"undm-{image.sha256[:10]}.dat"  # a name the switch accepts
         down, next_probe = [False], [0.0]
+        # The record of an earlier fetch of the same file (the primary bank, in the same plan)
+        # is not this one: the second upgrade must make its own request (D-146).
+        before = files.last_transfer(name, client)
+
+        def current() -> TransferInfo | None:
+            record = files.last_transfer(name, client)
+            return None if record is before else record
 
         def fetching(_: str) -> bool:
-            record = files.last_transfer(name, client)
+            record = current()
             return record is not None and not record.completed and not record.error
+
+        asked = [time.monotonic()]
 
         def patient(_: str) -> bool:
             # Silence is normal while the image is fetched and written to flash, unless the
             # switch went down without closing the session (its SSH port stops answering).
-            record = files.last_transfer(name, client)
-            if record is None or record.error:
+            # Before its first request it gets first_request_wait (D-146): a switch reached
+            # through the BFW may be slower to ask, and its own error is then not cut off.
+            record = current()
+            if record is None:
+                return time.monotonic() - asked[0] < self.first_request_wait
+            if record.error:
                 return False
             if not record.completed:
                 return True
@@ -300,6 +319,7 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         self._restarting = False
         try:
             server_ip = files.offer(Path(image.local_path), name, client)
+            asked[0] = time.monotonic()
             talk = self._dialogue(f"firmware upgrade tftp://{server_ip}/{name}", [],
                                   timeout=self.firmware_timeout,
                                   idle_timeout=self.command_quiet, patient=patient,
@@ -308,17 +328,15 @@ class BlackBoxLig1014aSsh(SshCliDriver):
             files.withdraw(name)
             return self._fail(op, e)
         files.withdraw(name)  # a fetch still running is cut off (D-063)
-        transfer = self._settled_transfer(name)
+        transfer = self._settled_transfer(name, since=before)
         reply = _answer(talk.output)
         diagnostics: dict[str, object] = {
             "device_output": " ".join(redact_text(reply).split())[-600:]}
         notes = [f"switch: {ln.strip()}" for ln in reply.splitlines() if ln.strip()][-6:]
         if transfer is None:
-            return OperationResult.failed(
-                op, "The switch did not request the image from UNDM's TFTP server "
-                    f"({talk.detail or 'it returned to its prompt'}). Its answer is below; "
-                    "check this PC's firewall (inbound UDP 69). Nothing was changed.",
-                diagnostics)
+            message, more = self._not_requested("The switch", "the image", name, server_ip,
+                                                talk.detail, reply)
+            return OperationResult.failed(op, message, {**diagnostics, **more})
         if not transfer.completed:
             return OperationResult.failed(
                 op, f"Transfer incomplete ({transfer.bytes_sent} of {transfer.size} bytes; "
@@ -461,11 +479,9 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         diagnostics: dict[str, object] = {
             "device_output": " ".join(redact_text(reply).split())[-600:]}
         if transfer is None:
-            return OperationResult.failed(
-                op, "The switch did not request the file from UNDM's TFTP server "
-                    f"({talk.detail or 'it returned to its prompt'}). Its answer is below; "
-                    "check this PC's firewall (inbound UDP 69). Nothing was changed.",
-                diagnostics)
+            message, more = self._not_requested("The switch", "the file", name, server_ip,
+                                                talk.detail, reply)
+            return OperationResult.failed(op, message, {**diagnostics, **more})
         if not transfer.completed:
             return OperationResult.failed(
                 op, f"Transfer incomplete ({transfer.bytes_sent} of {transfer.size} bytes). "

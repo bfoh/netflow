@@ -15,11 +15,12 @@ import { api, sshOpened } from '../../services/api';
 import { fmtDate } from '../../services/format';
 import { factLabel, MAIN_FACTS } from '../../services/labels';
 import { reportResult, showSuccess } from '../../services/notify';
-import type { Device } from '../../types/api';
+import type { Device, Via } from '../../types/api';
 import { paths } from '../../paths';
 import { connectionOf, waysOf } from './connection';
 import { ConsoleWindowDialog } from './ConsoleWindowDialog';
 import { ServicesDialog } from './ServicesDialog';
+import { WhereItRuns } from '../plans/WhereItRuns';
 import { ROLES } from '../stage/roles';
 import { ReasonMenuItem } from '../../components/ReasonMenuItem';
 import { ReasonButton } from '../../components/ReasonButton';
@@ -60,6 +61,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   const safetyWhy = writesOff ? 'Real-device changes are off: turn them on first (above).' : null;
   const [licenseOpen, license] = useDisclosure();
   const [licenseFile, setLicenseFile] = useState<File | null>(null);
+  const [licenseVia, setLicenseVia] = useState<Via | null>(null);
 
   // Green only when it worked; red with the reason and what to do otherwise (D-139).
   const run = useAction(({ op }: { op: string }) => api.runOperation(device.id, op), undefined);
@@ -83,7 +85,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   const makeRestart = useAction(() => api.restartPlan(device.id), undefined, { errorInDialog: true });
   const makeLicense = useAction(async () => {
     const stored = await api.uploadLicense(device.id, licenseFile!);
-    return api.licensePlan(device.id, stored.id);
+    return api.licensePlan(device.id, stored.id, licenseVia);
   }, undefined, { errorInDialog: true });
 
 
@@ -146,6 +148,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
             that loads it, and opens the plan: check it, approve and run. The unit fetches the file from this PC and restarts with
             it; UNDM waits until it answers again.</Text>
           <FileInput label="License file" placeholder="Choose the .lic file" value={licenseFile} onChange={setLicenseFile} clearable />
+          <WhereItRuns devices={[device]} value={licenseVia} onChange={setLicenseVia} />
           {real && <Notice kind="caution" compact>Experimental: this way of loading a license has not been run on a FortiGate yet. Afterwards,
             check the license status on its web page (System → FortiGuard).</Notice>}
           <SafetyHint real={real} />

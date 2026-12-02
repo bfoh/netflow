@@ -6,7 +6,8 @@ configuration files from the PC running UNDM. Deliberately restricted:
 * read requests only — write requests are refused;
 * only files explicitly published are served, under the published name;
 * each published file may be limited to named client addresses;
-* every transfer is recorded (client, bytes, completed or error);
+* every transfer is recorded (client, bytes, completed or error), and every refused request
+  (who asked for what, and why it was refused), so a step can say what blocked it (D-146);
 * a transfer in progress is cancelled when its file is withdrawn or the server stops,
   so a device cannot finish fetching a file after UNDM has ended the step.
 
@@ -15,6 +16,7 @@ Binary (octet) transfer only; netascii requests are served the same bytes.
 
 from __future__ import annotations
 
+import logging
 import socket
 import struct
 import threading
@@ -41,6 +43,20 @@ class Transfer:
 
 
 @dataclass(frozen=True)
+class Refusal:
+    """A read request the server refused: from an address the file is not offered to, or for
+    a file it does not offer."""
+    client: str
+    name: str
+    reason: str  # "not offered to this address" or "not offered"
+    at: float = field(default_factory=time.time)
+
+
+_log = logging.getLogger("undm.tftp")
+_REFUSALS_KEPT = 200
+
+
+@dataclass(frozen=True)
 class _Published:
     path: Path
     clients: frozenset[str] | None  # None = any client
@@ -61,6 +77,7 @@ class TftpServer:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.transfers: list[Transfer] = []
+        self.refusals: list[Refusal] = []
 
     # -- publishing -----------------------------------------------------------------
     def publish(self, name: str, path: Path, clients: set[str] | None = None) -> None:
@@ -80,6 +97,17 @@ class TftpServer:
             published = self._files.get(name)
         return (published is not None and published.path == path
                 and (published.clients is None or client in published.clients))
+
+    def refusals_for(self, name: str) -> list[Refusal]:
+        """Refused requests for ``name``, oldest first."""
+        with self._lock:
+            return [r for r in self.refusals if r.name == name]
+
+    def _refuse(self, client: str, name: str, reason: str) -> None:
+        _log.info("TFTP request from %s for %r refused: %s", client, name, reason)
+        with self._lock:
+            self.refusals.append(Refusal(client, name, reason))
+            del self.refusals[:-_REFUSALS_KEPT]
 
     def transfers_for(self, name: str, client: str | None = None) -> list[Transfer]:
         with self._lock:
@@ -157,11 +185,14 @@ class TftpServer:
             with self._lock:
                 published = self._files.get(name)
             if published is None:
+                self._refuse(addr[0], name, "not offered")
                 self._error(sock, addr, ERR_NOT_FOUND, "File not found")
                 return
             if published.clients is not None and addr[0] not in published.clients:
+                self._refuse(addr[0], name, "not offered to this address")
                 self._error(sock, addr, ERR_ACCESS, "Access violation")
                 return
+            _log.info("TFTP request from %s for %r: sending it", addr[0], name)
             self._send_file(sock, addr, name, published.path, options)
         except OSError:
             pass

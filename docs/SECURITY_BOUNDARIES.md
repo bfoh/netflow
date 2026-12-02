@@ -20,7 +20,7 @@ Two different actors must be distinguished:
 |---|---|---|---|
 | Simulated | always | always (through approved deployments) | simulated upgrades |
 | Lab (real) | allowed | only with Real-device changes on (`UNDM_ENABLE_REAL_DEVICE_WRITES` or Settings → Safety), through approved plans | only with the write switch **and** Firmware changes on (`UNDM_ENABLE_REAL_DEVICE_FIRMWARE` or Settings → Safety), approved plan, maintenance window; procedures exist for Aruba 2930F, FortiGate 101F and Black Box LIG1014A (experimental, each run on bench units) |
-| Production (real) | only with `UNDM_ALLOW_PRODUCTION_READ_ONLY=true` | only with writes enabled **and** `UNDM_ALLOW_PRODUCTION_DEPLOYMENTS=true` | not implemented |
+| Production (real) | only with `UNDM_ALLOW_PRODUCTION_READ_ONLY=true` | only with writes enabled **and** `UNDM_ALLOW_PRODUCTION_DEPLOYMENTS=true` | only with writes, Firmware changes **and** `UNDM_ALLOW_PRODUCTION_DEPLOYMENTS=true`, approved plan, maintenance window (e.g. a staged lab unit at its network address, D-135) |
 
 Console bootstrap (Console setup page) writes to a device over a serial cable. For real
 devices it needs Real-device changes on, a typed confirmation of the device
@@ -36,9 +36,13 @@ question), and audits the erase with the hostname and the name of the login used
 File transfer: while a real-device job needs it (firmware; FortiGate full-backup restore), UNDM listens on UDP 69 (TFTP). TFTP
 has no authentication or encryption, so the server is deliberately narrow: read-only, only
 files published for that job, each only to the address of the device it is for, and it is
-stopped when the job ends. Use it on the isolated bench network only. Settings:
-`UNDM_TFTP_HOST` (default all adapters; set the bench adapter's address to restrict it) and
-`UNDM_TFTP_PORT`.
+stopped when the job ends. Settings: `UNDM_TFTP_HOST` (default all adapters; set the bench
+adapter's address to restrict it; a device this PC reaches from another adapter is then refused
+before anything is sent, D-146) and `UNDM_TFTP_PORT`. A transfer at a device's network address,
+through the BFW, runs only where plans there are permitted (production rules, D-135) and the
+person did not choose **Where it runs: Bench address only** (D-146). The server still serves
+each file only to the address UNDM reached the device at: a request from another address (e.g.
+translated by the BFW) is refused, recorded and named in the plan's message.
 
 A FortiGate full backup or a complete 2930F file is written to a private temporary file only
 for the moment of the transfer, under a neutral name, and deleted straight after.
@@ -104,6 +108,8 @@ network").
   off by default, so by default UNDM changes devices only at their bench addresses. Where a
   rule forbids the network address, UNDM uses the bench address if it answers; else it refuses
   and names the rule. A new unit's first login and Make room run at the bench address only.
+  A plan that sends something can be limited to the bench address (Where it runs, D-146); then
+  the network address is not tried at all.
 - **A network address is tried only through the BFW**: UNDM tries a real device's network
   address only when this PC's own address towards it (the operating system's route choice,
   nothing sent) lies in a network the BFW's file gives it. Elsewhere the same address may be

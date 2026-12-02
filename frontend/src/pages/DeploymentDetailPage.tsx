@@ -19,6 +19,7 @@ import { DecisionDialog } from '../features/plans/Decision';
 import { DECISION_LABEL, type DecisionMode, decisionFor } from '../features/plans/soloApproval';
 import { ReasonButton } from '../components/ReasonButton';
 import type { Deployment, Device } from '../types/api';
+import { whereItRan } from '../features/plans/where';
 import { applyModeLabel, PLAN_STAGES, planKind, stageLabel, stateLabel } from '../services/labels';
 import { DialogError } from '../components/ConfirmDialog';
 import { useConfirm } from '../hooks/useConfirm';
@@ -347,6 +348,7 @@ export function DeploymentDetailPage() {
                     <Text fw={600}>{dev?.name ?? t.device_id}</Text>
                     {dev && <EnvironmentBadge env={dev.environment} />}
                     {t.to_version && <Tag variant="outline" tone="neutral">{t.from_version ?? '?'} → {t.to_version}</Tag>}
+                    {t.via && <Text size="xs" c="dimmed">{whereItRan(t, d.via_choice)}</Text>}
                   </Group>
                   <StateBadge state={t.state} />
                 </Group>

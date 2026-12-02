@@ -2589,3 +2589,62 @@ the placement is locked), so a long menu near the bottom stayed below the window
     wait by themselves.
   - **Files and compare** and **Device log**: tabs of the device page.
 - One divider before Edit and Delete.
+
+### D-146 A file the device never asked for: say why, end Failed, and choose where a plan runs (2026-12-02, v112)
+
+**Bench (v111):** the Tetra switch (LIG1014A) ran the approved firmware in its primary bank, but
+its alternate bank still held the old one. A firmware plan with "Also write the approved version
+into the backup slot", run while UNDM reached the switch at its network address through the BFW,
+ended **Needs attention**: "secondary failed: The switch did not request the image from UNDM's
+TFTP server (no output for 20 s). Its answer is below; …". The switch printed nothing, and
+nothing was below.
+
+**What the code showed.**
+- No TFTP request was accepted (a broken transfer reads "Transfer incomplete"). The switch is
+  told to fetch from this PC's address towards its network address; the file server serves the
+  file only to that network address. A request it refused (another source address, e.g. the BFW
+  translating it, Q-62; or an unknown name) was answered with an error and recorded nowhere, so
+  a blocked path (this PC's firewall on the adapter towards the BFW, the BFW's policy for UDP 69,
+  the switch's route) and translation looked the same.
+- A secondary write that changed nothing ended Needs attention, with the 2930F's words
+  ("show flash", "restarting it from secondary") for every model.
+- On the LIG1014A writing the alternate bank is a second `firmware upgrade` and the switch
+  restarts (D-110); nothing said so before approval.
+- No plan could choose the bench or the network address.
+
+**Decision.**
+- **What reached this PC:** the file server keeps the last 200 refused requests (source address,
+  file name, reason) and logs every request; a job reads those for its files
+  (`TransferSession.refused`, part of the driver's `FileServer` protocol).
+- **One message when a device does not ask for its file** (`SshCliDriver._not_requested`), used by
+  the LIG1014A (image and file), FortiOS and the 2930F (file and image): the address it was told
+  to fetch from and the one UNDM serves it to; a refused request from another address is named
+  ("something between them changes the device's address … Run the plan at its bench address");
+  otherwise "No request for it reached this PC: check this PC's firewall (inbound UDP 69) and
+  that the device can reach …"; what the device printed, or "It printed nothing"; "Nothing was
+  changed". At a network address the plan adds the network checks (the BFW must let the device
+  reach this PC on UDP 69, this PC's firewall must allow it on the adapter towards the BFW, or
+  Where it runs: Bench address only). The device-output event is always written.
+- **`UNDM_TFTP_HOST` set to one address** that is not this PC's address towards the device:
+  refused before anything is sent to the device, with both addresses named.
+- **The LIG1014A waits 60 s for its first request** (was 20 s, the quiet time of a command), so a
+  slower request or the switch's own error is not cut off.
+- **The LIG1014A's second upgrade needs its own request:** the record of the first bank's fetch
+  of the same file, in the same plan, no longer counts as the alternate bank's (it made UNDM wait
+  for the whole firmware time and judge the earlier transfer), as the 2930F already did.
+- **An honest outcome:** a device whose only step was the secondary write and that changed
+  nothing ends **Failed**, not Needs attention.
+- **The words per model** come from the driver: `secondary_check_note` (LIG1014A: "show version",
+  Active and Alternate Image; 2930F: "show flash") and `secondary_restarts` (LIG1014A: the preview
+  says "the device restarts to write it").
+- **Where it runs (product owner, 2026-12-02: choose per plan).** New plan, Load a new
+  configuration (FortiGate base then site, one file), the firmware upgrade plan and Load license
+  show **Where it runs** when a chosen device has a network address (not for a file that goes
+  over the console cable): **Network address first** (D-135, the default) or **Bench address
+  only**. Stored on the plan (`deployments.via_choice`, migration `e5b2d8c41f07`); only that
+  address is tried, its safety rules apply, and an address the device does not have is refused.
+  Bench work (first login, Make room) stays on the bench. Each device of a plan keeps the way and
+  address it was reached at (`deployment_targets.via`, `.address`), shown on the plan page. The
+  API also takes "network" (network address only); the UI does not offer it.
+- Not yet run on hardware: any file transfer through a BFW. Whether the BFW translates addresses
+  (Q-62) is still open; the next run at a network address will show it.

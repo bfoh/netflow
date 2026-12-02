@@ -1,6 +1,6 @@
 import logging
 import threading
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from pydantic import BaseModel
@@ -36,6 +36,7 @@ from undm.services.safety_settings import effective
 
 class LicensePlanIn(BaseModel):
     version_id: str
+    via: Literal["network", "bench"] | None = None  # where it runs (D-146)
 
 
 router = APIRouter(tags=["deployments"])
@@ -105,7 +106,7 @@ def create_deployment(project_id: str, body: DeploymentIn, session: SessionDep,
     return svc.create(
         project_id, body.device_ids, actor, dry_run=body.dry_run, apply_mode=body.apply_mode,
         config_versions=body.config_versions, secrets=body.secrets,
-        credentials_after=body.credentials_after)
+        credentials_after=body.credentials_after, via=body.via)
 
 
 @router.post("/api/devices/{device_id}/restart-plan", response_model=DeploymentOut,
@@ -139,7 +140,8 @@ def create_license_plan(device_id: str, body: LicensePlanIn, session: SessionDep
     device = session.get(Device, device_id)
     if device is None:
         raise NotFoundError("Device not found")
-    return _full(svc, svc.create_license(device.project_id, device_id, body.version_id, actor))
+    return _full(svc, svc.create_license(device.project_id, device_id, body.version_id, actor,
+                                         via=body.via))
 
 
 @router.get("/api/deployments/{deployment_id}", response_model=DeploymentOut)
@@ -180,7 +182,7 @@ def create_firmware_deployment(project_id: str, body: FirmwareDeploymentIn,
     get_project(session, project_id)
     return svc.create_firmware(
         project_id, body.device_ids, body.image_id, actor, dry_run=body.dry_run,
-        allow_downgrade=body.allow_downgrade, also_secondary=body.also_secondary)
+        allow_downgrade=body.allow_downgrade, also_secondary=body.also_secondary, via=body.via)
 
 
 def _run_in_background(state: Any, deployment_id: str, actor: str, signal: Any) -> None:
@@ -250,7 +252,7 @@ def create_staging_plan(project_id: str, body: StagingPlanIn, session: SessionDe
         project_id, body.device_id, actor, base_version_id=body.base_version_id,
         site_version_id=body.site_version_id,
         credential_after_ref_id=body.credential_after_ref_id, secrets=body.secrets,
-        first_login=body.first_login, reopen=body.reopen_system)
+        first_login=body.first_login, reopen=body.reopen_system, via=body.via)
     return _staging(str(steps[0].staging_id), steps)
 
 

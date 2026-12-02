@@ -16,7 +16,8 @@ import { DialogError } from '../components/ConfirmDialog';
 import { useConfirm } from '../hooks/useConfirm';
 import { useAction, useDeviceModels, useDrivers, useFirmwareImages, useProjectDevices, useProjects } from '../hooks/queries';
 import { api } from '../services/api';
-import type { Compatibility, DeviceModel, Driver, FirmwareImage } from '../types/api';
+import type { Compatibility, DeviceModel, Driver, FirmwareImage, Via } from '../types/api';
+import { WhereItRuns } from '../features/plans/WhereItRuns';
 import { ReasonButton } from '../components/ReasonButton';
 import { driverLabel, platformLabel, stateLabel } from '../services/labels';
 import { paths } from '../paths';
@@ -222,11 +223,12 @@ function Planner({ images, toImages }: { images: FirmwareImage[]; toImages: () =
   const [dryRun, setDryRun] = useState(false);
   const [allowDowngrade, setAllowDowngrade] = useState(false);
   const [alsoSecondary, setAlsoSecondary] = useState(false);
+  const [via, setVia] = useState<Via | null>(null);
   const [results, setResults] = useState<Compatibility[] | null>(null);
   const devices = useProjectDevices(projectId ?? '');
   const navigate = useNavigate();
   const check = useAction(() => api.firmwareCompatibility(imageId!, sel));
-  const create = useAction(() => api.createFirmwareDeployment(projectId!, { device_ids: sel, image_id: imageId!, dry_run: dryRun, allow_downgrade: allowDowngrade, also_secondary: alsoSecondary }),
+  const create = useAction(() => api.createFirmwareDeployment(projectId!, { device_ids: sel, image_id: imageId!, dry_run: dryRun, allow_downgrade: allowDowngrade, also_secondary: alsoSecondary, via }),
     (d) => `Upgrade plan created: ${stateLabel(d.state).toLowerCase()}`);
   const approved = images.filter((i) => i.status === 'approved');
   const chosen = approved.find((i) => i.id === imageId);
@@ -287,6 +289,7 @@ function Planner({ images, toImages }: { images: FirmwareImage[]; toImages: () =
             <ReasonButton reason={!results ? 'Check compatibility first.' : results.length !== sel.length ? 'Check compatibility again: the devices chosen changed.' : 'Every chosen device must be compatible.'} disabled={!allOk} loading={create.isPending}
               onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>Create upgrade plan</ReasonButton>
           </Group>
+          <Box mt="xs"><WhereItRuns devices={(devices.data ?? []).filter((d) => sel.includes(d.id))} value={via} onChange={setVia} /></Box>
           {!dryRun && <Box mt="xs"><SafetyHint firmware real={(devices.data ?? []).some((d) => sel.includes(d.id) && d.environment !== 'simulated')} /></Box>}
           {!allOk && <Text size="xs" c="dimmed" mt="xs">{!imageId ? 'Choose an approved image.' : sel.length === 0 ? 'Tick the devices to upgrade.'
             : !results || results.length !== sel.length ? 'Check compatibility first: the plan is made only for devices the image fits.'

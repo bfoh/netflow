@@ -126,6 +126,7 @@ class ArubaOSSwitchSsh(SshCliDriver):
     and 'no page' for the session; on logout it answers 'no' to the save prompt.
     """
     reload_notes = AOS_SWITCH_RELOAD_NOTES
+    secondary_check_note = "Check 'show flash' before restarting it from secondary"
 
     netmiko_device_type = "aruba_osswitch"
     facts_commands = ("show system", "show modules")
@@ -480,10 +481,9 @@ class ArubaOSSwitchSsh(SshCliDriver):
         notes = [f"switch output during the load (UNDM answered {answered}): "
                  + (talk.tail[-500:].replace("\r", "").strip() or "(none)")]
         if transfer is None:
-            return OperationResult.failed(
-                op, "The switch did not request the file from UNDM's TFTP server "
-                    f"({talk.detail or 'it returned to the prompt'}). Its output is below.",
-                diagnostics)
+            message, more = self._not_requested("The switch", "the file", name, server_ip,
+                                                talk.detail, talk.tail)
+            return OperationResult.failed(op, message, {**diagnostics, **more})
         if not transfer.completed:
             return OperationResult.failed(
                 op, f"Transfer incomplete ({transfer.bytes_sent} of {transfer.size} bytes). "
@@ -676,11 +676,9 @@ class ArubaOSSwitchSsh(SshCliDriver):
         diagnostics: dict[str, object] = {"device_output": talk.tail}
         transfer = self._settled_transfer(name, since=before)
         if transfer is None:
-            return OperationResult.failed(
-                op, "The switch did not request the image from UNDM's TFTP server "
-                    f"({talk.detail or 'it returned to the prompt'}). Check the switch output "
-                    "below, this PC's firewall (inbound UDP 69) and the cabling/addresses.",
-                diagnostics)
+            message, more = self._not_requested("The switch", "the image", name, server_ip,
+                                                talk.detail, talk.tail)
+            return OperationResult.failed(op, message, {**diagnostics, **more})
         if not transfer.completed:
             return OperationResult.failed(
                 op, f"Transfer incomplete ({transfer.bytes_sent} of {transfer.size} bytes"

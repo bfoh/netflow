@@ -112,6 +112,9 @@ class DeploymentTarget:
     # Running configuration read back once the target was verified (kept for review).
     after_config: str | None = None
     secondary_failed: bool = False  # writing the secondary image failed or did not verify
+    # Its only step failed before the device did anything (e.g. it never asked for the
+    # file): the plan then ends Failed, not Needs attention (D-146).
+    unchanged: bool = False
     # Values for secret slots of a supplied file (slot id -> value). Inserted only into the
     # copy sent to the device; never stored, logged or shown.
     secret_values: dict[str, str] = field(default_factory=dict, repr=False)

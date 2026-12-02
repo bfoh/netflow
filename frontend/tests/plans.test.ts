@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { approveAlone, decisionFor, needsSecondPerson, soloOffered } from '../src/features/plans/soloApproval';
+import { whereItRan } from '../src/features/plans/where';
 import { defaultWindow, windowProblem } from '../src/features/plans/window';
 import { EMPTY_CHOICE } from '../src/features/stage/choices';
 import { ROLES } from '../src/features/stage/roles';
@@ -126,5 +127,13 @@ describe('one press on a plan waiting for approval (D-141)', () => {
   it('says why when the rule is fixed and the maker would approve', () => {
     const d = decisionFor(policy({ locked: ['firmware_require_separate_approver'] }), who({ firmware: true }));
     expect(d.blocked).toMatch(/A second person must approve its firmware step: you \(ana\) made this plan/);
+  });
+});
+
+describe('where a plan ran (D-146)', () => {
+  it('names the way and the address, and the person\'s choice', () => {
+    expect(whereItRan({ via: 'network', address: '198.51.100.11' })).toBe('at its network address 198.51.100.11');
+    expect(whereItRan({ via: 'bench', address: '192.168.1.1' }, 'bench')).toBe('at its bench address 192.168.1.1 (chosen: bench address only)');
+    expect(whereItRan({ via: 'bench', address: null })).toBe('over its console cable');
   });
 });

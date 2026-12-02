@@ -333,7 +333,13 @@ export interface DeploymentTarget {
   state: string;
   diff: string;
   message: string;
+  /** The way and address UNDM reached the device at for this plan (D-146). */
+  via?: Via | null;
+  address?: string | null;
 }
+
+/** Where a device is reached: its network address (through the BFW) or its bench address. */
+export type Via = 'network' | 'bench';
 
 export interface DeploymentEvent {
   seq: number;
@@ -395,6 +401,8 @@ export interface StagingIndex {
 }
 
 export interface Deployment extends DeploymentSummary {
+  /** Where the person chose to run it (D-146); null: network address first, then bench. */
+  via_choice?: Via | null;
   firmware_image_id: string | null;
   window_start: string | null;
   window_end: string | null;

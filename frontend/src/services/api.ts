@@ -1,5 +1,5 @@
 import type {
-  AuditEvent, CheckAllRow, DeviceServices, FilledAddress, NetconfHelloReading, ServicesReading, PingAnswer, TraceAnswer, FileAddresses, ReachedVia, BootstrapPreview, BootstrapProfile, BootstrapResult, ConsoleProgress, PciMapping, Compatibility, ConfigDiff, ConfigVersion, CredentialRef, CertificateSubject, Guided, SharedLoginGroup, SharedLoginsResult, ComparedFile, ConfigTemplate, GeneratedFile, LoginDefaults, TemplateFile, TemplateRole, Deployment, DeploymentSummary, Device, DeviceInput, DeviceIntent, DeviceModel, Driver, FirmwareImage, GenerateResult, OperationResult, Policy, Project, SafetySwitch, SerialPort, StagingIndex, StagingPlan, StagingStepInput, Topology, TopologyLink, TopologyLinkInput,
+  AuditEvent, CheckAllRow, DeviceServices, FilledAddress, NetconfHelloReading, ServicesReading, PingAnswer, TraceAnswer, FileAddresses, ReachedVia, BootstrapPreview, BootstrapProfile, BootstrapResult, ConsoleProgress, PciMapping, Compatibility, ConfigDiff, ConfigVersion, CredentialRef, CertificateSubject, Guided, SharedLoginGroup, SharedLoginsResult, ComparedFile, ConfigTemplate, GeneratedFile, LoginDefaults, TemplateFile, TemplateRole, Deployment, DeploymentSummary, Device, DeviceInput, DeviceIntent, DeviceModel, Driver, FirmwareImage, GenerateResult, OperationResult, Policy, Project, SafetySwitch, SerialPort, StagingIndex, StagingPlan, StagingStepInput, Topology, TopologyLink, TopologyLinkInput, Via,
 } from '../types/api';
 
 const ACTOR_KEY = 'undm.actor';
@@ -224,7 +224,8 @@ export const api = {
     form.append('file', file);
     return request<{ id: string; filename: string; sha256: string }>('POST', `/devices/${id}/license`, form);
   },
-  licensePlan: (id: string, versionId: string) => request<Deployment>('POST', `/devices/${id}/license-plan`, { version_id: versionId }),
+  licensePlan: (id: string, versionId: string, via?: Via | null) =>
+    request<Deployment>('POST', `/devices/${id}/license-plan`, { version_id: versionId, ...(via ? { via } : {}) }),
   reachability: (pid: string) => request<Reachability[]>('GET', `/projects/${pid}/reachability`),
   ping: (pid: string, body: { source: string; target: string; count?: number }) =>
     request<PingAnswer>('POST', `/projects/${pid}/troubleshoot/ping`, body),
@@ -259,6 +260,7 @@ export const api = {
   createDeployment: (pid: string, body: {
     device_ids: string[]; dry_run: boolean; apply_mode: string; config_versions?: Record<string, string>;
     secrets?: Record<string, Record<string, string>>; credentials_after?: Record<string, string>;
+    via?: Via | null;
   }) =>
     request<Deployment>('POST', `/projects/${pid}/deployments`, body),
   approveDeployment: (id: string, window?: { window_start: string; window_end: string }) =>
@@ -274,7 +276,7 @@ export const api = {
   deleteFirmware: (id: string) => request<void>('DELETE', `/firmware/images/${id}`),
   firmwareCompatibility: (id: string, deviceIds: string[]) =>
     request<Compatibility[]>('POST', `/firmware/images/${id}/compatibility`, { device_ids: deviceIds }),
-  createFirmwareDeployment: (pid: string, body: { device_ids: string[]; image_id: string; dry_run: boolean; allow_downgrade?: boolean; also_secondary?: boolean }) =>
+  createFirmwareDeployment: (pid: string, body: { device_ids: string[]; image_id: string; dry_run: boolean; allow_downgrade?: boolean; also_secondary?: boolean; via?: Via | null }) =>
     request<Deployment>('POST', `/projects/${pid}/firmware-upgrades`, body),
   /** Starts the run on the server and returns at once; the page follows its events. */
   executeDeployment: (id: string) => request<Deployment>('POST', `/deployments/${id}/execute?background=true`),
@@ -285,6 +287,7 @@ export const api = {
     credential_after_ref_id?: string | null; secrets?: Record<string, string>; first_login?: boolean;
     /** False: a new configuration on a staged unit leaves a finished system finished (D-144). */
     reopen_system?: boolean;
+    via?: Via | null;
   }) => request<StagingPlan>('POST', `/projects/${pid}/staging-plans`, body),
   staging: (id: string) => request<StagingPlan>('GET', `/staging-plans/${id}`),
   createFirstLogin: (pid: string, deviceId: string) =>

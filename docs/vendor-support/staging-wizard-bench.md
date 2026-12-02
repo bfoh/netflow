@@ -44,6 +44,24 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v112: why a file was not fetched, and where a plan runs (D-146)
+1. Run the updater. It has a **database change**: in `backend`, run
+   `.venv\Scripts\alembic upgrade head`, then restart the backend. Refresh the browser.
+2. **The Tetra switch's backup bank** (the case of 2026-12-02): Firmware → Make an upgrade plan → the
+   approved image, the switch, **Also write the approved version into the backup slot**,
+   **Where it runs: Bench address only** (connect this PC to its bench port) → Create upgrade
+   plan. The preview says only the secondary is written and that **the switch restarts** to write
+   it: plan it in a window where that is allowed. Approve and run. Afterwards `show version` on
+   the switch shows the same version as Active and Alternate Image.
+3. Run at its network address instead (Network address first), the plan's message now says
+   either that a request came from another address (the BFW translates it: run it on the bench)
+   or that no request reached this PC (check this PC's firewall for UDP 69 on the adapter towards
+   the BFW, and the BFW's policy for UDP 69 from the switch to this PC). It also says what the
+   switch printed. A secondary write that changed nothing ends **Failed**, not Needs attention.
+4. The same choice is on New plan, Load a new configuration and Load license when the device has
+   a network address. The plan page says where each device was reached.
+5. Please send the message of a run at a network address: it answers Q-62.
+
 ## What is new in v111: a shorter device menu that fits (D-145)
 1. Run the updater; refresh the browser (no backend change, no restart needed).
 2. On the system page, open the ⋯ menu of the last device in the list: it opens where it fits

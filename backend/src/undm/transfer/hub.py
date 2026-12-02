@@ -8,7 +8,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from undm.transfer.tftp import TftpServer, Transfer
+from undm.transfer.tftp import Refusal, TftpServer, Transfer
+
+
+class FileServerAddressError(RuntimeError):
+    """The file server listens on one address that the device cannot be told to use."""
 
 
 def local_address_towards(device_ip: str) -> str:
@@ -30,8 +34,19 @@ class TransferSession:
         return self._server.port
 
     def offer(self, path: Path, name: str, client_ip: str) -> str:
-        """Publish ``path`` as ``name`` for ``client_ip`` only; returns the server address."""
+        """Publish ``path`` as ``name`` for ``client_ip`` only; returns the server address.
+
+        When the server listens on one address only (``UNDM_TFTP_HOST``) and this PC reaches the
+        device from another one, the device could never reach it: refused before anything is
+        sent to the device (D-146)."""
         server_ip = local_address_towards(client_ip)
+        host = self._server.host
+        if host not in ("", "0.0.0.0") and host != server_ip:  # noqa: S104
+            raise FileServerAddressError(
+                f"UNDM's file server listens only on {host} (start-up setting UNDM_TFTP_HOST), "
+                f"but this PC reaches {client_ip} from {server_ip}: the device could not fetch "
+                "the file. Run it at the address this PC reaches from that adapter, or remove "
+                "the setting and restart UNDM.")
         self._server.publish(name, path, {client_ip})
         self._published.add(name)
         return server_ip
@@ -44,6 +59,10 @@ class TransferSession:
     def last_transfer(self, name: str, client_ip: str) -> Transfer | None:
         records = self._server.transfers_for(name, client_ip)
         return records[-1] if records else None
+
+    def refused(self, name: str) -> list[Refusal]:
+        """Requests for ``name`` the server refused (e.g. from another address)."""
+        return self._server.refusals_for(name)
 
     def close(self) -> None:
         for name in self._published:

@@ -8,7 +8,7 @@ so the orchestrator can reason about capability gaps explicitly.
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -248,6 +248,16 @@ class TransferInfo(Protocol):
     error: str
 
 
+class RefusedRequest(Protocol):
+    """A request for a file the server refused (D-146)."""
+    @property
+    def client(self) -> str: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def reason(self) -> str: ...
+
+
 class FileServer(Protocol):
     """Lets a driver make one file available for its device to pull (e.g. over TFTP)."""
 
@@ -260,6 +270,10 @@ class FileServer(Protocol):
         ...
 
     def last_transfer(self, name: str, client_ip: str) -> TransferInfo | None: ...
+
+    def refused(self, name: str) -> Sequence[RefusedRequest]:
+        """Requests for the file the server refused, e.g. from another address (D-146)."""
+        ...
 
 
 class DeviceDriver:
@@ -285,6 +299,11 @@ class DeviceDriver:
     file_server: FileServer | None = None
     # Guided staging (D-117): the procedure a person follows (``undm.domain.guided``).
     guided_procedure: ClassVar[str | None] = None
+    # Where a person checks the firmware banks after a secondary image was not confirmed
+    # (D-146): each model names its own command.
+    secondary_check_note: ClassVar[str] = "Check its firmware banks on the device"
+    # The device restarts to write its secondary bank (a second upgrade, D-110).
+    secondary_restarts: ClassVar[bool] = False
     # What to know before loading a new configuration on a unit that is already configured,
     # e.g. on a live site (D-144): only what the vendor docs or the bench showed.
     reload_notes: ClassVar[tuple[str, ...]] = ()

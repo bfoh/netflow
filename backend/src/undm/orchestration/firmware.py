@@ -36,6 +36,13 @@ S = DeploymentState
 MAX_WINDOW_HOURS = 24
 
 
+#: What else to check when a device at its network address did not fetch a file (D-146).
+NETWORK_FETCH_HINT = (
+    "At its network address the device fetches the file through the BFW: the BFW must let it "
+    "reach this PC on UDP port 69 (TFTP), and this PC's firewall must allow that on the adapter "
+    "towards the BFW. Or make the plan again with Where it runs: Bench address only.")
+
+
 class FirmwareOrchestrator(DeploymentOrchestrator):
     def __init__(self, sink: EventSink | None = None, *, reboot_wait_attempts: int = 30,
                  reboot_wait_delay_s: float = 20.0,
@@ -167,8 +174,10 @@ class FirmwareOrchestrator(DeploymentOrchestrator):
                 same = compare(t.current_version, dep.firmware.version) == 0
                 older = compare(t.current_version, dep.firmware.version) == 1
                 secondary = self._secondary_note(dep, t)
+                restarts = ("; the device restarts to write it"
+                            if t.driver.secondary_restarts else "")
                 skipped = (" (already running target; only the secondary flash will be "
-                           "written)" if self._needs_secondary(dep, t)
+                           f"written{restarts})" if self._needs_secondary(dep, t)
                            else " (already running target; will be skipped)")
                 self._emit(dep, "preview", "warning" if older or "DOWNGRADE" in secondary
                            else "ok",
@@ -324,14 +333,21 @@ class FirmwareOrchestrator(DeploymentOrchestrator):
             if failed is not None:
                 self._check_stop(dep)  # a step ended early by a stop is not a device failure
                 name, result = failed
+                if not primary and result.diagnostics.get("unchanged"):
+                    # Only the secondary was to be written and the device did nothing: the
+                    # plan failed before any change (D-146), nothing to check or put back.
+                    t.touched, t.secondary_failed, t.unchanged = False, False, True
                 self._fail_target(dep, t, "deploy", TargetState.APPLY_FAILED,
                                   f"{name} failed: {result.message}")
                 # What the device last printed (redacted by the driver) is the evidence a
                 # technician needs, e.g. a question that was deliberately left unanswered.
-                shown = str(result.diagnostics.get("device_output") or "").strip()
-                if shown:
+                if "device_output" in result.diagnostics:
+                    shown = str(result.diagnostics.get("device_output") or "").strip()
                     self._emit(dep, "deploy", "warning",
-                               f"device output (last lines): {shown[-600:]}", t)
+                               f"device output (last lines): {shown[-600:]}" if shown
+                               else "device output: it printed nothing", t)
+                if t.via == "network" and result.diagnostics.get("fetch_from"):
+                    self._emit(dep, "deploy", "warning", NETWORK_FETCH_HINT, t)
                 for rest in dep.targets[idx + 1:]:
                     rest.state = TargetState.SKIPPED
                     self._emit(dep, "deploy", "skipped", "not attempted after failure", rest)
@@ -381,6 +397,9 @@ class FirmwareOrchestrator(DeploymentOrchestrator):
         return [ln for ln in driver.expected_lines(before) if ln not in present]
 
     def _recover(self, dep: Deployment) -> DeploymentState:
+        if any(t.unchanged for t in dep.targets) and not any(t.touched for t in dep.targets):
+            self._move(dep, S.FAILED, "the device did not take the file; nothing was changed")
+            return dep.state
         self._move(dep, S.RECOVERING)
         all_ok = True
         for t in dep.targets:
@@ -397,8 +416,8 @@ class FirmwareOrchestrator(DeploymentOrchestrator):
                 cause = t.message
                 t.state = TargetState.MANUAL_RECOVERY_REQUIRED
                 t.message = (f"the device runs {running} and boots from its primary image; the "
-                             f"secondary image was not confirmed ({cause}). Check 'show flash' "
-                             "before restarting it from secondary, then run the plan again to "
+                             f"secondary image was not confirmed ({cause}). "
+                             f"{t.driver.secondary_check_note}, then run the plan again to "
                              "write the secondary image")
                 self._emit(dep, "recover", "error", t.message, t)
                 continue

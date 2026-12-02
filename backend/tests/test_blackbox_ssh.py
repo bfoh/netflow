@@ -258,6 +258,7 @@ def fw(monkeypatch, tmp_path):
     monkeypatch.setattr(BlackBoxLig1014aSsh, "command_quiet", 0.5)
     monkeypatch.setattr(BlackBoxLig1014aSsh, "restart_probe_interval", 0.0)
     monkeypatch.setattr(BlackBoxLig1014aSsh, "restart_grace", 0.3)
+    monkeypatch.setattr(BlackBoxLig1014aSsh, "first_request_wait", 0.6)
     monkeypatch.setattr(ssh_base, "tcp_port_open", lambda host, port, timeout=3.0: True)
     hub = TransferHub("127.0.0.1", 0)
     sw = FakeLig1014A(tftp_port=lambda: hub.port)
@@ -362,3 +363,46 @@ def test_a_switch_already_running_the_version_gets_only_its_alternate_bank(fw):
     assert d.connect().ok or d.connect().ok  # the plan ends disconnected
     info = d.get_firmware_information().data
     assert info["running"] == info["alternate"] == "v00.01.01"
+
+
+# -- a file that is never fetched (D-146) ---------------------------------------------------
+def test_an_image_never_asked_for_says_where_and_that_it_printed_nothing(fw):
+    d, sw, img = fw
+    sw.upgrade_mode = "silent"
+    r = d.stage_firmware(img)
+    assert not r.ok and r.diagnostics["unchanged"] is True
+    assert "did not request the image" in r.message
+    assert f"It was told to fetch tftp://127.0.0.1/{img.filename}" in r.message
+    assert "UNDM serves it only to 127.0.0.1" in r.message
+    assert "No request for it reached this PC" in r.message and "It printed nothing" in r.message
+    assert "Its answer is below" not in r.message
+
+
+def test_a_request_from_another_address_is_named(fw):
+    from dataclasses import replace
+    d, sw, img = fw
+    # UNDM reached the switch at another address than the one its request comes from, as when
+    # the BFW translates it (Q-62): the request is refused and now named.
+    d.target = replace(d.target, management_address="127.0.0.2")
+    r = d.stage_firmware(img)
+    assert not r.ok and sw.fetched == []
+    assert "A request for it came from 127.0.0.1, not from 127.0.0.2" in r.message
+    assert r.diagnostics["refused_from"] == ["127.0.0.1"]
+
+
+def test_a_secondary_bank_never_asked_for_ends_failed_not_needs_attention(fw):
+    from undm.domain.lifecycle import DeploymentState as S
+    d, sw, img = fw
+    assert d.stage_firmware(img).ok  # active v00.01.01, alternate v00.01.00, as on the bench
+    d.connect()
+    d.connect()
+    sw.upgrade_mode = "silent"
+    dep = _bank_plan(d, img)
+    state = _run_banks(dep)
+    messages = [e.message for e in dep.events]
+    assert state is S.FAILED, messages
+    assert any("the device restarts to write it" in m for m in messages)  # said at the preview
+    assert any(m == "device output: it printed nothing" for m in messages)
+    assert dep.targets[0].state.value == "apply_failed"
+    assert "show flash" not in " ".join(messages)
+

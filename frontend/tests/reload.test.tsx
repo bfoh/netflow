@@ -64,6 +64,28 @@ describe('a new configuration on a staged device (D-144)', () => {
     view.unmount();
   });
 
+  it('where it runs: bench address only is sent and said, and the network address is not tried (D-146)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const calls = mockApi({
+      '/devices/fw': device({}), '/projects/p1': project, '/policy': writesOn, '/settings/defaults': defaults, '/drivers': [],
+      '/devices/fw/configs': [file('site', 'fw', 'imported', 'site.txt', 'merge'), file('base', 'fw', 'imported', 'base.conf', 'replace')],
+      '/configs/base': file('base', 'fw', 'imported', 'base.conf', 'replace'), '/configs/site': file('site', 'fw', 'imported', 'site.txt', 'merge'),
+      '/projects/p1/staging-plans': { staging_id: 'sp9', steps: [{ id: 'd1', state: 'awaiting_approval' }] },
+    });
+    renderAt('/devices/fw/reload');
+    const group = await screen.findByRole('radiogroup', { name: 'Where it runs' });
+    expect(within(group).getByRole('radio', { name: /Network address first/ })).toBeChecked();
+    await userEvent.click(within(group).getByRole('radio', { name: /Bench address only/ }));
+    expect(await screen.findByText(/UNDM uses its bench address \(192.168.1.99\) and nothing else/)).toBeInTheDocument();
+    expect(screen.queryByText(/UNDM tries its network address/)).not.toBeInTheDocument();
+    const make = screen.getByRole('button', { name: 'Make the plan' });
+    await vi.waitFor(() => expect(make).toBeEnabled());
+    await userEvent.click(make);
+    await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/projects/p1/staging-plans')).toBe(true));
+    const sent = JSON.parse(String(calls.find((c) => c.url === '/api/projects/p1/staging-plans')!.init!.body));
+    expect(sent.via).toBe('bench');
+  });
+
   it('a FortiGate without its login after loading waits and says why', async () => {
     mockApi({
       '/devices/fw': device({ network_address: null }), '/projects/p1': project, '/policy': writesOn, '/drivers': [],
@@ -75,6 +97,8 @@ describe('a new configuration on a staged device (D-144)', () => {
     const make = await screen.findByRole('button', { name: 'Make the plan' });
     await vi.waitFor(() => expect(make).toHaveAccessibleDescription(/Choose the login after loading for abc-fw-1/));
     expect(make).toBeDisabled();
+    // Without a network address there is nothing to choose.
+    expect(screen.queryByRole('radiogroup', { name: 'Where it runs' })).not.toBeInTheDocument();
   });
 
   it('a Black Box: one complete file as one plan for it', async () => {

@@ -241,6 +241,61 @@ def test_a_plan_runs_at_an_address_its_rules_permit(env, monkeypatch):
         assert everywhere._policy_problem(device, False) is None
 
 
+def test_a_plan_runs_where_the_person_chose_and_nowhere_else(env, monkeypatch):
+    # D-146: "Where it runs" per plan. Bench only: the bench address, even where the network
+    # one answers and is permitted; network only: that address, under its production rules.
+    c, factory = env
+    pid, fw, sw, _ = make_system(c, real=True)
+    give_network_addresses(c, fw, sw)
+    pc_at(monkeypatch, PC_AT_THE_BFW)
+    answering(monkeypatch, NET_SW, BENCH_SW)
+    registry = default_registry()
+    with factory() as s:
+        device = s.get(Device, sw)
+        everywhere = DeploymentService(s, registry, Policy(
+            enable_real_device_writes=True, enable_real_device_firmware=True,
+            allow_production_deployments=True))
+        for kind in ("configuration", "firmware", "restart"):
+            assert everywhere._driver(device, kind, False, "bench")[0].target \
+                .management_address == BENCH_SW, kind
+            assert everywhere._driver(device, kind, False, "network")[0].target \
+                .management_address == NET_SW, kind
+        # Bench work stays on the bench, whatever was chosen.
+        assert everywhere._driver(device, "first_login", False, "network")[0].target \
+            .management_address == BENCH_SW
+        # Network only, with production deployments off: refused, with the rule named; bench
+        # only is permitted.
+        writes = DeploymentService(s, registry, Policy(enable_real_device_writes=True))
+        assert "Plans on production devices is off" in writes._policy_problem(
+            device, False, chosen="network")
+        assert writes._policy_problem(device, False, chosen="bench") is None
+        # No such address: said, not silently replaced by the other one.
+        device.network_address = None
+        assert "has no network address" in everywhere._policy_problem(
+            device, False, chosen="network")
+
+
+def test_where_a_plan_runs_is_kept_and_shown(env):
+    c, _ = env
+    pid, fw, sw, _ = make_system(c)
+    give_network_addresses(c, fw, sw)
+    body = {"device_ids": [fw], "dry_run": True, "apply_mode": "replace"}
+    first = c.post(f"/api/projects/{pid}/deployments", json=body)
+    assert first.status_code == 201, first.text
+    assert first.json()["via_choice"] is None
+    t = first.json()["targets"][0]
+    assert (t["via"], t["address"]) == ("network", NET_FW)  # network address first (D-135)
+    bench = c.post(f"/api/projects/{pid}/deployments", json={**body, "via": "bench"}).json()
+    assert bench["via_choice"] == "bench"
+    t = bench["targets"][0]
+    assert (t["via"], t["address"]) == ("bench", BENCH_FW)
+    assert c.post(f"/api/projects/{pid}/deployments",
+                  json={**body, "via": "elsewhere"}).status_code == 422
+    made = [a for a in c.get("/api/audit").json() if a["action"] == "deployment.create"
+            and a["target_id"] == bench["id"]]
+    assert made and made[0]["details"]["via"] == "bench"
+
+
 def test_the_modem_is_read_over_ssh_in_the_network_and_loaded_over_its_console(env):
     c, factory = env
     pid = c.post("/api/projects", json={"name": "Practice B009"}).json()["id"]

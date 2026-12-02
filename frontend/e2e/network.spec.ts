@@ -67,3 +67,27 @@ test('a practice system is reached at its network addresses and keeps its bench 
   await expect(hops.getByRole('link', { name: `abc-fw-${tag}` })).toBeVisible();
   await expect(hops.getByRole('link', { name: `abc-sw-${tag}` })).toBeVisible();
 });
+
+/** Where it runs (D-146): a plan on a device with a network address can be run at its bench address
+ *  only; the plan page says where UNDM reached it. Simulated devices; RFC 5737 addresses. */
+test('a plan runs at the bench address when chosen, and the plan page says so', async ({ page, request }) => {
+  const tag = Math.random().toString(36).slice(2, 8);
+  const json = async (r: Awaited<ReturnType<typeof request.post>>) => {
+    if (!r.ok()) throw new Error(`${r.url()} → ${r.status()} ${await r.text()}`);
+    return r.json();
+  };
+  const project = await json(await request.post('/api/projects', { data: { name: `Practice B010 ${tag}` } }));
+  const bb = await json(await request.post(`/api/projects/${project.id}/devices`, { data: { environment: 'simulated',
+    name: `abc-bb-${tag}`, manufacturer: 'Black Box', model: 'LIG1014A', category: 'switch', driver_id: 'mock.blackbox.switch',
+    role: 'Black Box LIG1014A', management_address: '192.0.2.21' } }));
+  await json(await request.post(`/api/devices/${bb.id}/configs/import`, { data: { filename: `tetra_${tag}.txt`,
+    text: `hostname abc-bb-${tag}\nvlan 1001\n!\ninterface vlan 1\n ip address 192.0.2.21 255.255.255.0\n!\nend\n` } }));
+  await json(await request.put(`/api/devices/${bb.id}/network-address`, { data: { address: '198.51.100.21' } }));
+
+  await page.goto(`/devices/${bb.id}/reload`);
+  const where = page.getByRole('radiogroup', { name: 'Where it runs' });
+  await expect(where.getByRole('radio', { name: /Network address first/ })).toBeChecked();
+  await where.getByRole('radio', { name: /Bench address only/ }).check();
+  await page.getByRole('button', { name: 'Make the plan' }).click();
+  await expect(page.getByText('at its bench address 192.0.2.21 (chosen: bench address only)')).toBeVisible({ timeout: 30_000 });
+});

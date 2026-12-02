@@ -96,6 +96,39 @@ def test_client_allowlist(server, tmp_path):
     assert (tmp_path / "y").read_text() == "hostname x\n"
 
 
+def test_refused_requests_are_recorded_with_their_source(server, tmp_path):
+    # A request from another address (e.g. translated on its way, Q-62) or for a file that is
+    # not offered is recorded, so a job can say what reached this PC (D-146).
+    src = tmp_path / "cfg.txt"
+    src.write_text("hostname x\n")
+    server.publish("cfg.txt", src, clients={"192.0.2.77"})
+    with pytest.raises(tftpy.TftpException):
+        fetch(server, "cfg.txt", tmp_path / "x")
+    with pytest.raises(tftpy.TftpException):
+        fetch(server, "other.txt", tmp_path / "x")
+    [wrong] = server.refusals_for("cfg.txt")
+    assert (wrong.client, wrong.reason) == ("127.0.0.1", "not offered to this address")
+    [unknown] = server.refusals_for("other.txt")
+    assert unknown.reason == "not offered"
+    assert server.transfers_for("cfg.txt") == []
+
+
+def test_a_server_on_one_address_refuses_a_device_it_cannot_reach(tmp_path):
+    # UNDM_TFTP_HOST set to one adapter: a device reached from another adapter could never
+    # fetch the file, so the offer is refused before anything is sent (D-146).
+    from undm.transfer.hub import FileServerAddressError, TransferHub
+    src = tmp_path / "cfg.txt"
+    src.write_text("hostname x\n")
+    hub = TransferHub("127.0.0.2", 0)
+    with hub.session() as files:
+        with pytest.raises(FileServerAddressError, match="listens only on 127.0.0.2"):
+            files.offer(src, "cfg.txt", "127.0.0.1")  # reached from 127.0.0.1
+        assert files.refused("cfg.txt") == []
+    hub = TransferHub("0.0.0.0", 0)  # all adapters: offered
+    with hub.session() as files:
+        assert files.offer(src, "cfg.txt", "127.0.0.1") == "127.0.0.1"
+
+
 def test_uploads_are_refused(server, tmp_path):
     f = tmp_path / "up.txt"
     f.write_text("data")

@@ -349,6 +349,7 @@ class MockFortiGateDriver(MockDriver):
 
 class MockBlackBoxSwitchDriver(MockDriver):
     reload_notes = BLACKBOX_RELOAD_NOTES
+    secondary_check_note = "Check 'show version' (Active and Alternate Image) on the switch"
     model = "SIM-BB"
     initial_os_version = "sim-00.01.00"
     info = DriverInfo(
@@ -403,6 +404,7 @@ class MockCiscoIOSXEDriver(MockDriver):
 
 class MockArubaOSSwitchDriver(MockDriver):
     reload_notes = AOS_SWITCH_RELOAD_NOTES
+    secondary_check_note = "Check 'show flash' before restarting it from secondary"
     model = "SIM-2930F"
     initial_os_version = "WC.16.10.0010"
     info = DriverInfo(

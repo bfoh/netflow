@@ -233,6 +233,9 @@ class DeploymentRecord(TimestampMixin, Base):
     # before it succeeded.
     staging_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
     staging_step: Mapped[int | None] = mapped_column(nullable=True)
+    # Where the plan runs, as the person chose (D-146): None = network address first, then the
+    # bench address (D-135); "bench" or "network" = that address only.
+    via_choice: Mapped[str | None] = mapped_column(String(10), nullable=True)
     apply_mode: Mapped[str] = mapped_column(String(20))
     created_by: Mapped[str] = mapped_column(String(120))
     approved_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -268,6 +271,9 @@ class DeploymentTargetRecord(Base):
     state: Mapped[str] = mapped_column(String(40))
     diff: Mapped[str] = mapped_column(Text, default="")
     message: Mapped[str] = mapped_column(Text, default="")
+    # The way and address UNDM reached the device at for this plan (D-146).
+    via: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Secret slot id -> credential reference id, for settings of a supplied file whose
     # value comes from the credential store at execution. References only, never values.
     secret_refs: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)

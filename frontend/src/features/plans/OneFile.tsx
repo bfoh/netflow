@@ -6,11 +6,12 @@ import { SafetyHint } from '../../components/SafetyHint';
 import { useAction, useConfig, useLoginDefaults, usePolicy } from '../../hooks/queries';
 import { api } from '../../services/api';
 import { applyModeLabel, stateLabel } from '../../services/labels';
-import type { Device } from '../../types/api';
+import type { Device, Via } from '../../types/api';
 import { FileSource } from '../files/FileSource';
 import { roleDefaults, ROLES } from '../stage/roles';
 import { ConfigChoice, FileNeeds } from './ConfigChoice';
 import { LiveSiteHint } from './LiveSiteHint';
+import { WhereItRuns } from './WhereItRuns';
 import { fileProblem, safetyProblem } from './readiness';
 
 /**
@@ -27,6 +28,7 @@ export function OneFile({ device, initialVersion = null, onMade }: {
   const role = ROLES.find((r) => r.model === device.model);
   const preset = role && device.environment !== 'simulated' ? roleDefaults(role, defaults.data) : null;
   const [loginAfter, setLoginAfter] = useState<string | null>(null);
+  const [via, setVia] = useState<Via | null>(null);
   const after = loginAfter ?? preset?.loginAfter ?? null;
   const policy = usePolicy();
   const report = useConfig(version).data?.inspection;
@@ -37,6 +39,7 @@ export function OneFile({ device, initialVersion = null, onMade }: {
     config_versions: { [device.id]: version! },
     secrets: Object.keys(secrets).length ? { [device.id]: secrets } : undefined,
     credentials_after: after && mode === 'replace' ? { [device.id]: after } : undefined,
+    via,
   }), (d) => `Plan made for ${device.name}: ${stateLabel(d.state).toLowerCase()}`, { errorInDialog: true });
 
   return (
@@ -50,7 +53,8 @@ export function OneFile({ device, initialVersion = null, onMade }: {
         if (made.length) { setVersion(made[made.length - 1].version_id); setSecrets({}); setLoginAfter(null); }
       }} />
       {report?.apply_mode && <Text size="xs" c="dimmed">It is loaded as {applyModeLabel(report.apply_mode)}.</Text>}
-      <LiveSiteHint device={device} />
+      <WhereItRuns devices={[device]} value={via} onChange={setVia} />
+      <LiveSiteHint device={device} via={via} />
       <SafetyHint real={device.environment !== 'simulated'} />
       <Group align="flex-start">
         <ReasonButton disabled={!!why} reason={why} loading={create.isPending}

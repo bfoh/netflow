@@ -7,13 +7,14 @@ import { SafetyHint } from '../../components/SafetyHint';
 import { keys, useAction, useConfig, useConfigs, useLoginDefaults, usePolicy } from '../../hooks/queries';
 import { api } from '../../services/api';
 import { stateLabel } from '../../services/labels';
-import type { ConfigVersion, Device } from '../../types/api';
+import type { ConfigVersion, Device, Via } from '../../types/api';
 import { FileSource } from '../files/FileSource';
 import { fileLabel } from '../files/fileWords';
 import { roleDefaults, ROLES } from '../stage/roles';
 import { TEMPLATE_ROLES } from '../stage/zone';
 import { FileNeeds } from './ConfigChoice';
 import { LiveSiteHint } from './LiveSiteHint';
+import { WhereItRuns } from './WhereItRuns';
 import { fileProblem, safetyProblem } from './readiness';
 
 /**
@@ -41,6 +42,7 @@ export function BaseThenSite({ device, initialVersion = null, reopen, newUnitOpt
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [firstLogin, setFirstLogin] = useState(false);
   const [filled, setFilled] = useState(false);
+  const [via, setVia] = useState<Via | null>(null);
   const policy = usePolicy();
   const defaults = useLoginDefaults();
   const role = ROLES.find((r) => r.model === device.model && r.steps.includes('base'));
@@ -81,7 +83,7 @@ export function BaseThenSite({ device, initialVersion = null, reopen, newUnitOpt
     device_id: device.id, base_version_id: base!, site_version_id: site!,
     credential_after_ref_id: loginAfter,
     secrets: Object.keys(secrets).length ? secrets : undefined,
-    first_login: firstLogin, reopen_system: reopen,
+    first_login: firstLogin, reopen_system: reopen, via,
   }), (p) => `Plan made for ${device.name}: step 1 ${stateLabel(p.steps[0]?.state ?? '').toLowerCase()}`, { errorInDialog: true });
 
   return (
@@ -115,7 +117,8 @@ export function BaseThenSite({ device, initialVersion = null, reopen, newUnitOpt
         } else if (modeOf(m) === 'replace') setBase(m.id);
         else { setSite(m.id); setSecrets({}); }
       }} />
-      <LiveSiteHint device={device} />
+      <WhereItRuns devices={[device]} value={via} onChange={setVia} />
+      <LiveSiteHint device={device} via={via} />
       <SafetyHint real={device.environment !== 'simulated'} />
       <Group align="flex-start">
         <ReasonButton disabled={!!why} reason={why} loading={create.isPending}

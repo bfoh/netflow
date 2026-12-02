@@ -1,4 +1,4 @@
-import { Accordion, ActionIcon, Anchor, Button, Card, Checkbox, Group, SegmentedControl, Select, Stack, Switch, Table, Text, Title } from '@mantine/core';
+import { Accordion, ActionIcon, Anchor, Box, Button, Card, Checkbox, Group, SegmentedControl, Select, Stack, Switch, Table, Text, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -15,7 +15,8 @@ import { keys, RUNNING_STATES, useAction, useAllDeployments, usePolicy, useProje
 import { useQueries } from '@tanstack/react-query';
 import { SafetyHint } from '../components/SafetyHint';
 import { canLoadFiles, cannotLoadWhy, fileProblem, safetyProblem } from '../features/plans/readiness';
-import type { DeploymentSummary } from '../types/api';
+import type { DeploymentSummary, Via } from '../types/api';
+import { WhereItRuns } from '../features/plans/WhereItRuns';
 import { ActionsHeader, DataTable } from '../components/DataTable';
 
 import { api } from '../services/api';
@@ -36,6 +37,7 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
     () => (version && preselected.length === 1 ? { [preselected[0]]: version } : {}));
   const [secrets, setSecrets] = useState<Record<string, Record<string, string>>>({});
   const [loginAfter, setLoginAfter] = useState<Record<string, string>>({});
+  const [via, setVia] = useState<Via | null>(null);
   const navigate = useNavigate();
   const chosen = Object.fromEntries(
     Object.entries(choice).filter(([id]) => sel.includes(id)));
@@ -60,6 +62,7 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
     config_versions: Object.keys(chosen).length ? chosen : undefined,
     secrets: Object.keys(chosenSecrets).length ? chosenSecrets : undefined,
     credentials_after: Object.keys(chosenLogins).length ? chosenLogins : undefined,
+    via,
   }),
     (d) => `Plan created: ${stateLabel(d.state).toLowerCase()}`);
 
@@ -126,6 +129,7 @@ function NewPlan({ projectId, preselected, version }: { projectId: string; prese
           A complete file makes the device's configuration equal to it: everything else is removed.
         </Hint>
       )}
+      <Box mb="md"><WhereItRuns devices={picked} value={via} onChange={setVia} /></Box>
       <SafetyHint real={!dryRun && picked.some((d) => d.environment !== 'simulated')} />
       <Group align="flex-start" justify="flex-end">
         <ReasonButton disabled={!!reason} loading={create.isPending} reason={reason}

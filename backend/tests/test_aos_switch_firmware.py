@@ -130,9 +130,13 @@ def test_flash_must_show_the_expected_version(rig):
     assert "Primary Image" in r.diagnostics["show_flash"]["show flash"]
 
 
-def test_only_this_switch_may_fetch_the_image(rig, tmp_path):
+def test_only_this_switch_may_fetch_the_image(rig, tmp_path, monkeypatch):
     import tftpy
+
+    from undm.transfer import hub
     files = rig.driver.file_server
+    # The server listens on loopback only; this PC is taken to reach the switch from there.
+    monkeypatch.setattr(hub, "local_address_towards", lambda _ip: "127.0.0.1")
     files.offer(tmp_path / "WC_16_10_0025.swi", "other.swi", "192.0.2.77")
     with pytest.raises(tftpy.TftpException):
         tftpy.TftpClient("127.0.0.1", files.port, {}).download(

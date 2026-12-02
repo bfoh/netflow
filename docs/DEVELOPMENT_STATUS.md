@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-01 — v111, a shorter device menu that fits the window and scrolls (D-145). v110, a new configuration on a staged device (live site) from its menu, the way its model
+_Last updated: 2026-12-02 — v112, a file a device never asked for: the plan says whether a request came from another address or none reached this PC, the LIG1014A waits 60 s for it, a secondary write that changed nothing ends Failed with its model's words, and a plan that sends files can run at the bench address only (Where it runs, D-146). 2026-12-01 — v111, a shorter device menu that fits the window and scrolls (D-145). v110, a new configuration on a staged device (live site) from its menu, the way its model
 takes it: FortiGate base then site, Black Box/2930F/modem one file, BBU by hand (D-144). v109, the Flexi BBU's SCF is downloaded wherever it is shown, for its portal (D-143). v108, workflow audit phase 3: a next step after every action, production devices shown in
 Settings → Safety, plain words in messages (D-142). v107, workflow audit phase 2: Approve and run everywhere (one dialog), a reason on
 every disabled button, B number, one way per task (D-141). v106, Stage a system step 1: the right device in each role (team
@@ -139,6 +139,10 @@ library; intent beyond the first slice; project export/import; persistent job ru
 | Hardware | 2026-11-27: first full run of Stage a system on a new system (FortiGate 101F, LIG1014A, two 2930F, 7705 SAR-Hmc; Flexi BBU by its guided steps) |
 
 ## Known issues and limitations
+- A file transfer at a device's network address, through the BFW, has not worked on hardware yet:
+  on 2026-12-02 the LIG1014A never requested its image there. The plan now says whether a
+  request came from another address (translation, Q-62) or none reached this PC; run such plans
+  with Where it runs: Bench address only until a network run has passed (D-146).
 - A port switched off by "Make room" (D-107) stays off if the switch's configuration is saved
   before its power cycle (bench 2026-11-30); UNDM now warns where that can happen and gives the
   recovery (D-133).

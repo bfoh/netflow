@@ -484,6 +484,8 @@ class DeploymentIn(BaseModel):
     # Optional device_id -> credential reference id valid once the file is applied (for
     # files that change the login, e.g. the 2930F files set the approved password).
     credentials_after: dict[str, str] | None = None
+    # Where it runs (D-146): None = network address first, then the bench address.
+    via: Literal["network", "bench"] | None = None
 
 
 class ConfigImportIn(BaseModel):
@@ -505,6 +507,9 @@ class DeploymentTargetOut(ORM):
     state: str
     diff: str
     message: str
+    # The way and address UNDM reached the device at for this plan (D-146).
+    via: str | None = None
+    address: str | None = None
 
 
 class DeploymentEventOut(ORM):
@@ -535,6 +540,7 @@ class DeploymentOut(ORM):
     updated_at: datetime
     staging_id: str | None = None
     staging_step: int | None = None
+    via_choice: str | None = None  # where the person chose to run it (D-146)
     needs_attention: bool = False  # D-088, see DeploymentSummary
     attention_cleared: str | None = None
     targets: list[DeploymentTargetOut]
@@ -555,6 +561,7 @@ class StagingPlanIn(BaseModel):
     # A new configuration on a staged unit (D-144) leaves a finished system finished; Stage a
     # system's own plans reopen it (D-108).
     reopen_system: bool = True
+    via: Literal["network", "bench"] | None = None  # where it runs (D-146)
 
 
 class FirstLoginIn(BaseModel):
@@ -727,6 +734,7 @@ class FirmwareDeploymentIn(BaseModel):
     allow_downgrade: bool = False
     # Also write the image into the secondary image slot once the primary is verified.
     also_secondary: bool = False
+    via: Literal["network", "bench"] | None = None  # where it runs (D-146)
 
 
 class DiagnosticsOut(BaseModel):

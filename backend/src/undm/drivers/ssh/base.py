@@ -247,6 +247,34 @@ class SshCliDriver(DeviceDriver):
                     {"device_output": talk.tail}), out
         return None, out
 
+    def _not_requested(self, who: str, what: str, name: str, server_ip: str, detail: str,
+                       reply: str) -> tuple[str, dict[str, object]]:
+        """Why a device did not fetch a file it was told to, in words, with what is known
+        (D-146): where it was told to fetch it, the only address UNDM serves it to, any request
+        the server refused (e.g. from another address, as when the BFW translates it, Q-62),
+        and what the device printed. Nothing was sent to the device but the command."""
+        client = self.target.management_address
+        refused_fn = getattr(self.file_server, "refused", None)
+        refused = list(refused_fn(name)) if callable(refused_fn) else []
+        elsewhere = sorted({r.client for r in refused if r.client != client})
+        printed = " ".join(redact_text(reply).split())
+        parts = [f"{who} did not request {what} from UNDM's file server "
+                 f"({detail or 'it returned to its prompt'}). It was told to fetch "
+                 f"tftp://{server_ip}/{name}; UNDM serves it only to {client}."]
+        if elsewhere:
+            parts.append(f"A request for it came from {', '.join(elsewhere)}, not from {client}: "
+                         "something between them changes the device's address (for example "
+                         "the BFW translating it). Run the plan at its bench address.")
+        else:
+            parts.append("No request for it reached this PC: check this PC's firewall (inbound "
+                         f"UDP 69) and that the device can reach {server_ip}.")
+        parts.append(f"It printed: {printed[-300:]}." if printed else "It printed nothing.")
+        parts.append("Nothing was changed.")
+        diagnostics: dict[str, object] = {
+            "device_output": printed[-600:], "unchanged": True,
+            "refused_from": elsewhere, "fetch_from": server_ip, "served_to": client}
+        return " ".join(parts), diagnostics
+
     def _settled_transfer(self, name: str, wait: float = 5.0,
                           since: TransferInfo | None = None) -> TransferInfo | None:
         """The device's latest fetch of ``name``, once the server has finished recording it.

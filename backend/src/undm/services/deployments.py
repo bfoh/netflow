@@ -17,7 +17,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePath
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import CursorResult, select, update
 from sqlalchemy.orm import Session
@@ -106,6 +106,23 @@ _WAY: dict[str, tuple[reach.Via | None, Capability | None]] = {
     "first_login": ("bench", None),
     "free_address": ("bench", None),
 }
+
+
+def _way(kind: str, chosen: reach.Via | None) -> tuple[reach.Via | None, Capability | None]:
+    """The way a plan of this kind reaches its device: a bench-only kind stays on the bench;
+    otherwise the way the person chose for the plan (D-146), else the first that answers."""
+    via, need = _WAY.get(kind, (None, None))
+    return via or chosen, need
+
+
+def _chosen(value: str | None) -> reach.Via | None:
+    if value in (None, ""):
+        return None
+    if value not in ("bench", "network"):
+        raise ConflictError("Where it runs is 'bench' or 'network'")
+    return cast(reach.Via, value)
+
+
 _STEP_WORDS = {"first_login": "first login", "firmware": "firmware",
                "configuration": "load a file", "free_address": "move the other device aside",
                "license": "load the license"}
@@ -175,23 +192,29 @@ class DeploymentService:
         return rule
 
     def _policy_problem(self, device: Device, dry_run: bool, firmware: bool = False,
-                        kind: str = "configuration") -> str | None:
+                        kind: str = "configuration", chosen: reach.Via | None = None
+                        ) -> str | None:
         """None when the plan may run on the device at one of its addresses at least (it
-        runs at the first that answers and is permitted, D-135); else why not."""
+        runs at the first that answers and is permitted, D-135; ``chosen``: at that one only,
+        D-146); else why not."""
         rule = self._rule(device, dry_run, firmware)
-        via, need = _WAY.get(kind, (None, None))
+        via, need = _way(kind, chosen)
         ways = [r for r in reach.paths(device, self.registry, need=need)
                 if r.problem is None and (via is None or r.via == via)]
+        if not ways and chosen is not None and _WAY.get(kind, (None, None))[0] is None \
+                and any(r.problem is None for r in reach.paths(device, self.registry, need=need)):
+            return f"{device.name} has no {chosen} address: choose where the plan runs again"
         if not ways:  # it has no address yet: the rules of its own environment
             return rule(reach.Reach("bench", "", None, device.driver_id))
         reasons = [rule(r) for r in ways]
         return None if any(x is None for x in reasons) else reasons[0]
 
-    def _driver(self, device: Device, kind: str, dry_run: bool
-                ) -> tuple[DeviceDriver, reach.Reach]:
+    def _driver(self, device: Device, kind: str, dry_run: bool,
+                chosen: reach.Via | None = None) -> tuple[DeviceDriver, reach.Reach]:
         """The driver at the address the plan runs at: the first that answers among those
-        its kind can use and the safety rules permit (D-135)."""
-        via, need = _WAY.get(kind, (None, None))
+        its kind can use and the safety rules permit (D-135), or the one the person chose
+        (D-146: no other is tried)."""
+        via, need = _way(kind, chosen)
         return build_driver_at(device, self.registry, via, need=need,
                                allowed=self._rule(device, dry_run, kind == "firmware"))
 
@@ -239,7 +262,8 @@ class DeploymentService:
                 elif cfg.kind == "license":
                     label = PurePath(cfg.reference or "license.lic").name[:80]
             serial = (device.observed_facts or {}).get("serial_number")
-            driver, where = self._driver(device, rec.kind, rec.dry_run)
+            driver, where = self._driver(device, rec.kind, rec.dry_run, _chosen(rec.via_choice))
+            t.via, t.address = where.via, where.address or None  # where it runs (D-146)
             dt = DeploymentTarget(device.id, device.name, driver, text,
                                   expected_serial=serial, via=where.via)
             dt.state = TargetState(t.state)
@@ -329,14 +353,16 @@ class DeploymentService:
         secrets: dict[str, dict[str, str]] | None = None,
         credentials_after: dict[str, str] | None = None,
         staging: tuple[str, int] | None = None, defer_preview: str | None = None,
+        via: str | None = None,
     ) -> DeploymentRecord:
         if not device_ids:
             raise ConflictError("Select at least one device")
         if len(set(device_ids)) != len(device_ids):
             raise ConflictError("A device is selected more than once")
+        chosen = _chosen(via)
         rec = DeploymentRecord(
             project_id=project_id, state=S.DRAFT.value, dry_run=dry_run,
-            apply_mode=apply_mode.value, created_by=actor,
+            apply_mode=apply_mode.value, created_by=actor, via_choice=chosen,
             staging_id=staging[0] if staging else None,
             staging_step=staging[1] if staging else None,
         )
@@ -345,7 +371,7 @@ class DeploymentService:
             device = self.s.get(Device, did)
             if device is None or device.project_id != project_id:
                 raise NotFoundError("A chosen device is not in this system")
-            problem = self._policy_problem(device, dry_run)
+            problem = self._policy_problem(device, dry_run, chosen=chosen)
             if problem:
                 raise ForbiddenError(problem)
             cfg = self._choose_config(device, (config_versions or {}).get(did))
@@ -389,6 +415,7 @@ class DeploymentService:
         audit.record(self.s, actor, "deployment.create", "deployment", rec.id, rec.state,
                      {"devices": device_ids, "dry_run": dry_run, "apply_mode": apply_mode.value,
                       "config_versions": {t.device_id: t.config_version_id for t in rec.targets},
+                      **({"via": chosen} if chosen else {}),
                       **({"staging_id": staging[0], "staging_step": staging[1]}
                          if staging else {})})
         return rec
@@ -516,19 +543,21 @@ class DeploymentService:
 
     def create_license(self, project_id: str, device_id: str, version_id: str,
                        actor: str, *, staging: tuple[str, int] | None = None,
-                       defer_preview: str | None = None) -> DeploymentRecord:
+                       defer_preview: str | None = None,
+                       via: str | None = None) -> DeploymentRecord:
+        chosen = _chosen(via)
         device = self.s.get(Device, device_id)
         if device is None or device.project_id != project_id:
             raise NotFoundError("A chosen device is not in this system")
         cfg = self.s.get(ConfigVersion, version_id)
         if cfg is None or cfg.device_id != device_id or cfg.kind != "license":
             raise ConflictError("Choose a license file stored for this device")
-        problem = self._policy_problem(device, False, kind="license")
+        problem = self._policy_problem(device, False, kind="license", chosen=chosen)
         if problem:
             raise ForbiddenError(problem)
         rec = DeploymentRecord(
             project_id=project_id, kind="license", state=S.DRAFT.value, dry_run=False,
-            apply_mode=ApplyMode.MERGE.value, created_by=actor,
+            apply_mode=ApplyMode.MERGE.value, created_by=actor, via_choice=chosen,
             staging_id=staging[0] if staging else None,
             staging_step=staging[1] if staging else None)
         rec.targets.append(DeploymentTargetRecord(
@@ -542,6 +571,7 @@ class DeploymentService:
         self._sync(rec, dep)
         audit.record(self.s, actor, "deployment.create", "deployment", rec.id, rec.state,
                      {"devices": [device_id], "kind": "license", "file": cfg.reference,
+                      **({"via": chosen} if chosen else {}),
                       **({"staging_id": staging[0], "staging_step": staging[1]}
                          if staging else {})})
         return rec
@@ -551,7 +581,8 @@ class DeploymentService:
                        base_version_id: str, site_version_id: str,
                        credential_after_ref_id: str | None = None,
                        secrets: dict[str, str] | None = None,
-                       first_login: bool = False, reopen: bool = True) -> list[DeploymentRecord]:
+                       first_login: bool = False, reopen: bool = True,
+                       via: str | None = None) -> list[DeploymentRecord]:
         """Base file (replace), then site file (merge), for one device, as one plan.
 
         ``reopen`` false: a new configuration on a staged unit (D-144) leaves a finished system
@@ -579,14 +610,14 @@ class DeploymentService:
             config_versions={device_id: base_version_id},
             credentials_after=({device_id: credential_after_ref_id}
                                if credential_after_ref_id else None),
-            staging=(staging_id, n + 1),
+            staging=(staging_id, n + 1), via=via,
             defer_preview=("it is made at the run, after the first login has set the "
                            "device's login" if first_login else None))
         site_rec = self.create(
             project_id, [device_id], actor, dry_run=False, apply_mode=ApplyMode.MERGE,
             config_versions={device_id: site_version_id},
             secrets={device_id: secrets} if secrets else None,
-            staging=(staging_id, n + 2),
+            staging=(staging_id, n + 2), via=via,
             defer_preview=f"it is made at the run, after step {n + 1} has restored the base "
                           "file")
         steps += [base_rec, site_rec]
@@ -957,11 +988,13 @@ class DeploymentService:
         self, project_id: str, device_ids: list[str], image_id: str, actor: str,
         *, dry_run: bool, allow_downgrade: bool = False, also_secondary: bool = False,
         staging: tuple[str, int] | None = None, defer_preview: str | None = None,
+        via: str | None = None,
     ) -> DeploymentRecord:
         if not device_ids:
             raise ConflictError("Select at least one device")
         if len(set(device_ids)) != len(device_ids):
             raise ConflictError("A device is selected more than once")
+        chosen = _chosen(via)
         img = self.s.get(FirmwareImage, image_id)
         if img is None:
             raise NotFoundError("Firmware image not found")
@@ -969,7 +1002,7 @@ class DeploymentService:
             project_id=project_id, kind="firmware", firmware_image_id=img.id,
             state=S.DRAFT.value, dry_run=dry_run, apply_mode=ApplyMode.MERGE.value,
             created_by=actor, allow_downgrade=allow_downgrade, also_secondary=also_secondary,
-            staging_id=staging[0] if staging else None,
+            via_choice=chosen, staging_id=staging[0] if staging else None,
             staging_step=staging[1] if staging else None,
         )
         self.s.add(rec)
@@ -978,7 +1011,8 @@ class DeploymentService:
             device = self.s.get(Device, did)
             if device is None or device.project_id != project_id:
                 raise NotFoundError("A chosen device is not in this system")
-            problem = self._policy_problem(device, dry_run, firmware=True, kind="firmware")
+            problem = self._policy_problem(device, dry_run, firmware=True, kind="firmware",
+                                         chosen=chosen)
             if problem:
                 raise ForbiddenError(problem)
             issues = [i for i in device_compatibility(img, device, self.registry)
@@ -1038,7 +1072,7 @@ class DeploymentService:
             device = self.s.get(Device, t.device_id)
             assert device is not None
             problem = self._policy_problem(device, rec.dry_run, firmware=rec.kind == "firmware",
-                                         kind=rec.kind)
+                                         kind=rec.kind, chosen=_chosen(rec.via_choice))
             if problem:
                 raise ForbiddenError(problem)
             if t.config_version_id and not rec.dry_run:
