@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Literal, Protocol
 
 from undm.domain.operations import DeviceOperation, operation_words
 
@@ -241,6 +241,17 @@ class FileAddresses:
     managers: tuple[ManagerRange, ...] = ()
 
 
+@dataclass(frozen=True)
+class PathVerdict:
+    """What a firewall's files say about one flow through it, read offline (D-147)."""
+
+    outcome: Literal["allowed", "denied", "unknown"]
+    text: str
+    policy: str | None = None  # the policy that decides, as named in the file
+    translated: bool = False  # the deciding policy translates the source address
+    notes: tuple[str, ...] = ()  # assumptions and conditions the answer relies on
+
+
 class TransferInfo(Protocol):
     size: int
     bytes_sent: int
@@ -328,6 +339,13 @@ class DeviceDriver:
     def file_addresses(cls, text: str) -> FileAddresses | None:
         """The addresses a supplied file gives the device, read offline (D-125); None if the
         driver has no reader for its files (the person types the address)."""
+        return None
+
+    @classmethod
+    def file_path_verdict(cls, texts: list[str], source: str, destination: str,
+                          protocol: str = "udp", port: int = 69) -> PathVerdict | None:
+        """For a firewall: whether its files (base first) let ``source`` start traffic to
+        ``destination`` through it, read offline (D-147); None if the driver cannot tell."""
         return None
 
     @classmethod

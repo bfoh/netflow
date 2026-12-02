@@ -482,3 +482,88 @@ def test_the_modems_ssh_window_allows_the_host_key_its_unit_offers(env, monkeypa
         assert not any("ssh-dss" in a for a in argv)
         switch = devsvc.ssh_command(s.get(Device, sw), default_registry())
         assert not any(a.startswith("HostKeyAlgorithms") for a in switch)
+
+
+# -- why a file request does not arrive (D-147) ---------------------------------------------
+TWO_SIDED_BFW = ("#config-version=FG101F-7.4.0\nconfig system interface\n"
+                 "    edit \"port1\"\n        set ip 192.0.2.1 255.255.255.0\n    next\n"
+                 "    edit \"port3\"\n        set ip 198.51.100.1 255.255.255.0\n    next\nend\n"
+                 "config firewall service custom\n    edit \"TFTP\"\n"
+                 "        set udp-portrange 69\n    next\nend\n")
+TFTP_POLICY = ("config firewall policy\n    edit 7\n        set name \"abc-files\"\n"
+               "        set srcintf \"port3\"\n        set dstintf \"port1\"\n"
+               "        set srcaddr \"all\"\n        set dstaddr \"all\"\n"
+               "        set action accept\n        set service \"TFTP\"\n    next\nend\n")
+PC_AT_PORT1 = "192.0.2.50"
+
+
+def test_the_way_of_a_file_request_is_checked_on_this_pc_and_in_the_bfws_files(
+        env, monkeypatch):
+    c, _ = env
+    pid, fw, sw, _ = make_system(c)
+    give_network_addresses(c, fw, sw)
+    pc_at(monkeypatch, PC_AT_PORT1)
+    assert c.post(f"/api/devices/{fw}/configs/import", json={
+        "filename": "abc-fw-base.conf", "text": TWO_SIDED_BFW}).status_code == 201
+    r = c.post(f"/api/projects/{pid}/troubleshoot/transfer-check", json={"device_id": sw})
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert (got["address"], got["pc_address"]) == (NET_SW, PC_AT_PORT1)
+    assert got["pc"]["outcome"] == "simulated"  # this PC is not read for a simulated device
+    bfw = got["bfw"]
+    assert bfw["outcome"] == "denied" and bfw["device"] == "abc-fw"
+    assert "In abc-fw's file abc-fw-base.conf (not loaded by UNDM" in bfw["text"]
+    assert "no policy lets port3 → port1 through for UDP 69 (TFTP)" in bfw["text"]
+    assert c.post(f"/api/devices/{fw}/configs/import", json={
+        "filename": "abc-fw-policy.conf", "text": TWO_SIDED_BFW + TFTP_POLICY}).status_code == 201
+    bfw = c.post(f"/api/projects/{pid}/troubleshoot/transfer-check",
+                 json={"device_id": sw}).json()["bfw"]
+    assert (bfw["outcome"], bfw["policy"]) == ("allowed", "7")
+    audited = [a for a in c.get("/api/audit").json()
+               if a["action"] == "troubleshoot.transfer_check"]
+    assert audited and audited[0]["details"] == {"pc": "simulated", "bfw": "allowed"}
+    assert c.post(f"/api/projects/{pid}/troubleshoot/transfer-check",
+                  json={"device_id": "nope"}).status_code == 404
+
+
+def test_a_plan_whose_device_never_asked_for_its_file_says_what_was_checked(env, monkeypatch):
+    from undm.domain.operations import DeviceOperation
+    from undm.drivers.base import OperationResult
+    from undm.drivers.mock.drivers import MockArubaOSSwitchDriver
+
+    c, _ = env
+    pid, fw, sw, _ = make_system(c)
+    give_network_addresses(c, fw, sw)
+    pc_at(monkeypatch, PC_AT_PORT1)
+    assert c.post(f"/api/devices/{fw}/configs/import", json={
+        "filename": "abc-fw-base.conf", "text": TWO_SIDED_BFW}).status_code == 201
+
+    def never_asked(self, config, mode):
+        return OperationResult.failed(
+            DeviceOperation.APPLY_CONFIGURATION, "UNDM's file server got no request for the "
+            "file from the switch. Nothing was changed.",
+            {"device_output": "", "unchanged": True, "fetch_from": PC_AT_PORT1,
+             "served_to": NET_SW})
+
+    monkeypatch.setattr(MockArubaOSSwitchDriver, "apply_configuration", never_asked)
+    v = c.post(f"/api/devices/{sw}/configs/import", json={
+        "filename": "abc-sw-a.pcc", "text": TEAM_FILE}).json()
+    plan = c.post(f"/api/projects/{pid}/deployments", json={
+        "device_ids": [sw], "apply_mode": "replace", "config_versions": {sw: v["id"]}}).json()
+    assert plan["targets"][0]["via"] == "network", plan
+    c.post(f"/api/deployments/{plan['id']}/approve", json={})
+    done = c.post(f"/api/deployments/{plan['id']}/execute").json()
+    messages = [e["message"] for e in done["events"]]
+    assert done["state"] == "failed", messages
+    assert any("At its network address the device fetches the file through the BFW" in m
+               for m in messages)
+    assert any(m.startswith("Checked this PC: Simulated device") for m in messages)
+    assert any(m.startswith("Checked the BFW's files: In abc-fw's file") and "no policy lets "
+               "port3 → port1" in m for m in messages), messages
+    # At the bench address nothing is checked: this PC and the device are on one cable.
+    bench = c.post(f"/api/projects/{pid}/deployments", json={
+        "device_ids": [sw], "apply_mode": "replace", "config_versions": {sw: v["id"]},
+        "via": "bench"}).json()
+    c.post(f"/api/deployments/{bench['id']}/approve", json={})
+    done = c.post(f"/api/deployments/{bench['id']}/execute").json()
+    assert not any(e["message"].startswith("Checked") for e in done["events"])

@@ -88,6 +88,13 @@ class StopRequested(Exception):  # noqa: N818 - a signal, not an error
     pass
 
 
+#: What else to check when a device at its network address did not fetch a file (D-146).
+NETWORK_FETCH_HINT = (
+    "At its network address the device fetches the file through the BFW: the BFW must let it "
+    "reach this PC on UDP port 69 (TFTP), and this PC's firewall must allow that on the adapter "
+    "towards the BFW. Or make the plan again with Where it runs: Bench address only.")
+
+
 @dataclass
 class DeploymentTarget:
     device_id: str
@@ -115,6 +122,9 @@ class DeploymentTarget:
     # Its only step failed before the device did anything (e.g. it never asked for the
     # file): the plan then ends Failed, not Needs attention (D-146).
     unchanged: bool = False
+    # It was told to fetch a file from UNDM and no request arrived: the service then checks
+    # this PC's firewall and the BFW's files when it ran at its network address (D-147).
+    not_fetched: bool = False
     # Values for secret slots of a supplied file (slot id -> value). Inserted only into the
     # copy sent to the device; never stored, logged or shown.
     secret_values: dict[str, str] = field(default_factory=dict, repr=False)
@@ -656,6 +666,14 @@ class DeploymentOrchestrator:
                 if shown:  # what the device printed is the evidence a technician needs
                     self._emit(dep, "deploy", "warning",
                                f"device output (last lines): {shown[-600:]}", t)
+                if result.diagnostics.get("fetch_from"):  # told to fetch, never asked (D-147)
+                    t.not_fetched = True
+                    if t.via == "network":
+                        self._emit(dep, "deploy", "warning", NETWORK_FETCH_HINT, t)
+                if result.diagnostics.get("unchanged"):
+                    # The device did not take the file: nothing to put back (D-147), and a
+                    # rollback would need the transfer that just failed.
+                    t.touched, t.unchanged = False, True
                 for rest in dep.targets[idx + 1:]:
                     rest.state = TargetState.SKIPPED
                     self._emit(dep, "deploy", "skipped", "not attempted after failure", rest)
@@ -734,6 +752,9 @@ class DeploymentOrchestrator:
                        f"'{t.checkpoint_label}' was not confirmed: {result.message}", t)
 
     def _recover(self, dep: Deployment) -> DeploymentState:
+        if any(t.unchanged for t in dep.targets) and not any(t.touched for t in dep.targets):
+            self._move(dep, S.FAILED, "the device did not take the file; nothing was changed")
+            return dep.state
         self._move(dep, S.RECOVERING)
         all_ok = True
         for t in dep.targets:

@@ -114,7 +114,7 @@ def test_an_unexpected_question_is_never_answered(rig, tmp_path):
     rig.fg.question_on[f"execute restore image tftp {img.filename} 127.0.0.1"] = (
         "Image signature could not be verified. Continue? (y/n)")
     r = rig.driver.stage_firmware(img)
-    assert r.status is ResultStatus.FAILED and "did not request the image" in r.message
+    assert r.status is ResultStatus.FAILED and "got no request for the image" in r.message
     assert rig.fg.keys == [] and rig.fg.restarts == 0
     assert "signature" in r.diagnostics["device_output"]
 

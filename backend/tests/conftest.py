@@ -16,6 +16,17 @@ def _no_ping_or_tracert(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_powershell(monkeypatch):
+    """No test starts PowerShell to read this PC's firewall (D-147): tests replace it."""
+    from undm.services import pc_firewall
+
+    def forbidden(argv, timeout):
+        raise AssertionError(f"a test tried to start {argv[0]}")
+
+    monkeypatch.setattr(pc_firewall, "runner", forbidden)
+
+
+@pytest.fixture(autouse=True)
 def _no_device_connections(monkeypatch):
     """No test reaches a device's management ports (D-130): only this PC's own loopback,
     where a test runs its own server."""

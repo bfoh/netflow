@@ -241,7 +241,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   'system.reached_via_changed': 'Moved between the bench and the network (before v101)',
   'system.gateway_set': 'BFW chosen',
   'device.discover_services': 'Management services read', 'device.netconf_hello': 'NETCONF capabilities read',
-  'troubleshoot.ping': 'Ping', 'troubleshoot.traceroute': 'Traceroute', 'troubleshoot.check_all': 'Check all devices',
+  'troubleshoot.ping': 'Ping', 'troubleshoot.traceroute': 'Traceroute', 'troubleshoot.check_all': 'Check all devices', 'troubleshoot.transfer_check': 'Check the way for file transfers',
   'template.delete': 'Template deleted', 'template.files_export': 'Files downloaded from the templates',
   'template.import': 'Template imported',
   'topology.link.create': 'Link added', 'topology.link.delete': 'Link deleted', 'topology.link.update': 'Link edited',

@@ -371,11 +371,22 @@ def test_an_image_never_asked_for_says_where_and_that_it_printed_nothing(fw):
     sw.upgrade_mode = "silent"
     r = d.stage_firmware(img)
     assert not r.ok and r.diagnostics["unchanged"] is True
-    assert "did not request the image" in r.message
+    assert "got no request for the image from the switch" in r.message
     assert f"It was told to fetch tftp://127.0.0.1/{img.filename}" in r.message
     assert "UNDM serves it only to 127.0.0.1" in r.message
     assert "No request for it reached this PC" in r.message and "It printed nothing" in r.message
     assert "Its answer is below" not in r.message
+
+
+def test_a_request_that_never_arrives_is_told_apart_from_none_sent(fw):
+    # D-147: the switch says it tried and timed out; nothing reached UNDM's file server.
+    d, sw, img = fw
+    sw.upgrade_mode = "timeout"
+    r = d.stage_firmware(img)
+    assert not r.ok and r.diagnostics["unchanged"] is True and r.diagnostics["tried"] is True
+    assert "The switch tried to fetch it, but its request did not reach this PC" in r.message
+    assert "No request for it reached this PC" not in r.message
+    assert r.message.count("..") == 0 and "Operation timed out. Nothing was changed." in r.message
 
 
 def test_a_request_from_another_address_is_named(fw):

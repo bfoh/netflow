@@ -121,6 +121,11 @@ network").
   echoes each, plus the management port from this PC), at most 8 at a time.
 - UNDM never changes this PC's network settings: a missing route is shown as a command to
   copy, marked as a suggestion.
+- **This PC's firewall is read, never changed** (D-147): on Windows, one fixed PowerShell
+  script (full path, no shell, only validated addresses in it) reads the adapter, its network
+  profile and the inbound rules that concern UNDM's file server. A missing rule is shown as a
+  `New-NetFirewallRule` command for a person with administrator rights to copy; UNDM never runs
+  it. The BFW's policies are read from the files UNDM holds, offline: nothing is sent to it.
 - A lab unit staged on the bench and then reached in an isolated test network is still a lab
   unit for the product owner: name it in "Approved lab devices" below; UNDM still treats
   it as production at its network address.

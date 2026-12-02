@@ -30,6 +30,7 @@ from undm.drivers.base import (
     FileAddresses,
     FirmwareImageRef,
     OperationResult,
+    PathVerdict,
 )
 from undm.drivers.blackbox.config_files import RELOAD_NOTES as BLACKBOX_RELOAD_NOTES
 from undm.drivers.blackbox.config_files import blackbox_file_addresses, inspect_blackbox_config
@@ -41,6 +42,7 @@ from undm.drivers.fortinet.config_files import (
     inspect_fortios_file,
     is_secret_setting,
 )
+from undm.drivers.fortinet.policies import path_verdict as fortios_path_verdict
 from undm.drivers.mock.lab import SimulatedDevice, default_lab
 from undm.drivers.nokia.flexi import RELOAD_NOTES as FLEXI_RELOAD_NOTES
 from undm.drivers.nokia.sar_files import RELOAD_NOTES as SAR_RELOAD_NOTES
@@ -337,6 +339,11 @@ class MockFortiGateDriver(MockDriver):
     @classmethod
     def file_addresses(cls, text: str) -> FileAddresses | None:
         return fortios_file_addresses(text)
+
+    @classmethod
+    def file_path_verdict(cls, texts: list[str], source: str, destination: str,
+                          protocol: str = "udp", port: int = 69) -> PathVerdict | None:
+        return fortios_path_verdict(texts, source, destination, protocol, port)
 
     def prepare_for_device(self, config: str, secrets: Mapping[str, str]) -> str:
         # Checked like a real unit, but the simulation never holds the value: it keeps an

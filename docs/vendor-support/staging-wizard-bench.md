@@ -44,6 +44,23 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v113: what drops a file request on the way (D-147)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. The Tetra switch's device page → **Troubleshoot** → **File transfers to this device** →
+   **Check the way for file transfers**. It can take up to a minute (it reads this PC's
+   firewall). Two answers:
+   - **This PC**: which adapter and network profile (Public / Private / Domain) lead to the
+     switch, and whether a firewall rule lets UDP 69 in for UNDM. If not, a command to copy:
+     run it in PowerShell **as administrator** only if your IT allows; UNDM never runs it.
+   - **The BFW's files**: whether a policy in the BFW's files UNDM holds lets the switch's network
+     start TFTP towards this PC, and whether it translates the address (`nat enable`). This is
+     the file, not the BFW's running configuration: check it on the BFW if in doubt.
+3. **Copy** the result and send it: it answers Q-62 and Q-71.
+4. A plan at a network address whose device never asks for its file now adds the same two
+   answers to its events by itself.
+5. To fill the backup bank meanwhile: the firmware plan with **Where it runs: Bench address
+   only** (v112).
+
 ## What is new in v112: why a file was not fetched, and where a plan runs (D-146)
 1. Run the updater. It has a **database change**: in `backend`, run
    `.venv\Scripts\alembic upgrade head`, then restart the backend. Refresh the browser.

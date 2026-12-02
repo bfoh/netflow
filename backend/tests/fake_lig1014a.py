@@ -92,6 +92,7 @@ class FakeLig1014A:
     alternate: str = "v00.01.00"
     # firmware upgrade behaviour (wording SYNTHETIC until seen on the bench):
     # restart | prompt_then_restart | prompt_only | refuse | silent (never asks, prints nothing)
+    # | timeout (its request never arrives: it says so, as on the bench 2026-12-02)
     upgrade_mode: str = "restart"
     _close_at: float = 0.0  # monotonic time the session closes (restart after the prompt)
     fetched: list[str] = field(default_factory=list)
@@ -161,6 +162,10 @@ class FakeLig1014A:
         elif m := re.fullmatch(r"firmware upgrade tftp://([^/\s]+)/(\S+)", text):
             if self.upgrade_mode == "silent":
                 return  # never asks for the image and prints nothing (synthetic)
+            if self.upgrade_mode == "timeout":  # the switch's words from the bench, 2026-12-02
+                self._out += (f"Download of /{m.group(2)} from {m.group(1)} failed: Operation "
+                              "timed out.\r\n" + self.prompt_text())
+                return
             port = self.tftp_port() if callable(self.tftp_port) else self.tftp_port
             buf = io.BytesIO()
             try:

@@ -93,6 +93,20 @@ export interface TraceAnswer {
   source: string; target: string; hops: HopAnswer[]; reached: boolean; simulated: boolean;
   raw: string; note: string; target_device: string | null;
 }
+/** Why a device's request for a file may not reach UNDM (D-147): this PC's firewall and the
+ *  policies in the BFW's files, read only. */
+export interface TransferCheckPart {
+  outcome: 'allowed' | 'blocked' | 'denied' | 'off' | 'unknown' | 'not_here' | 'simulated';
+  text: string;
+  /** This PC: a command to copy (PowerShell as administrator); UNDM never runs it. */
+  command?: string | null; adapter?: string; profile?: string; rules?: string[];
+  /** The BFW: the deciding policy, whether it translates the source address, UNDM's assumptions. */
+  policy?: string | null; translated?: boolean; notes?: string[]; device?: string; files?: string[];
+}
+export interface TransferCheck {
+  device: string; address: string | null; pc_address: string | null;
+  pc: TransferCheckPart; bfw: TransferCheckPart;
+}
 export interface CheckAllRow {
   device_id: string; address: string; via: ReachedVia; state: 'answers' | 'no_answer' | 'simulated' | 'no_address' | 'not_tried';
   sent?: number; received?: number | null; rtt_ms?: number[]; port?: number; port_open?: boolean; note?: string;

@@ -170,6 +170,14 @@ class CheckAllIn(BaseModel):
     source: str = Field(default="pc", max_length=36)
 
 
+class TransferCheckIn(BaseModel):
+    """Why a device's request for a file may not reach UNDM (D-147): this PC and the BFW."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: str = Field(min_length=1, max_length=36)
+
+
 class NetworkAddressIn(BaseModel):
     """A device's network address, confirmed by a person: read from its file or typed."""
 

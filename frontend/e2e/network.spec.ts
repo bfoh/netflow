@@ -91,3 +91,25 @@ test('a plan runs at the bench address when chosen, and the plan page says so', 
   await page.getByRole('button', { name: 'Make the plan' }).click();
   await expect(page.getByText('at its bench address 192.0.2.21 (chosen: bench address only)')).toBeVisible({ timeout: 30_000 });
 });
+
+/** Why a file request may not arrive (D-147): the device's Troubleshoot tab reads this PC's firewall and
+ *  the BFW's files. A simulated device: this PC is not checked; without a BFW chosen, that is said. */
+test('the way of a file request is checked from the Troubleshoot tab', async ({ page, request }) => {
+  const tag = Math.random().toString(36).slice(2, 8);
+  const json = async (r: Awaited<ReturnType<typeof request.post>>) => {
+    if (!r.ok()) throw new Error(`${r.url()} → ${r.status()} ${await r.text()}`);
+    return r.json();
+  };
+  const project = await json(await request.post('/api/projects', { data: { name: `Practice B011 ${tag}` } }));
+  const sw = await json(await request.post(`/api/projects/${project.id}/devices`, { data: { environment: 'simulated',
+    name: `abc-sw-${tag}`, manufacturer: 'Aruba', model: '2930F', category: 'switch', driver_id: 'mock.aruba.aos_switch',
+    management_address: '192.0.2.31' } }));
+  await json(await request.put(`/api/devices/${sw.id}/network-address`, { data: { address: '198.51.100.31' } }));
+
+  await page.goto(`/devices/${sw.id}?tab=troubleshoot`);
+  await expect(page.getByRole('heading', { name: 'File transfers to this device' })).toBeVisible();
+  await page.getByRole('button', { name: 'Check the way for file transfers' }).click();
+  await expect(page.getByText('This PC: Not checked.')).toBeVisible();
+  await expect(page.getByText("The BFW's files: Cannot tell.")).toBeVisible();
+  await expect(page.getByText(/Choose the system's BFW first/)).toBeVisible();
+});

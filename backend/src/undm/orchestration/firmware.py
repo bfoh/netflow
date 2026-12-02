@@ -24,6 +24,7 @@ from undm.domain.operations import DeviceOperation
 from undm.domain.versions import compare
 from undm.drivers.base import DeviceDriver, OperationResult, ResultStatus
 from undm.orchestration.deployment import (
+    NETWORK_FETCH_HINT,
     ApprovalRequiredError,
     Deployment,
     DeploymentOrchestrator,
@@ -34,13 +35,6 @@ from undm.orchestration.deployment import (
 
 S = DeploymentState
 MAX_WINDOW_HOURS = 24
-
-
-#: What else to check when a device at its network address did not fetch a file (D-146).
-NETWORK_FETCH_HINT = (
-    "At its network address the device fetches the file through the BFW: the BFW must let it "
-    "reach this PC on UDP port 69 (TFTP), and this PC's firewall must allow that on the adapter "
-    "towards the BFW. Or make the plan again with Where it runs: Bench address only.")
 
 
 class FirmwareOrchestrator(DeploymentOrchestrator):
@@ -346,8 +340,10 @@ class FirmwareOrchestrator(DeploymentOrchestrator):
                     self._emit(dep, "deploy", "warning",
                                f"device output (last lines): {shown[-600:]}" if shown
                                else "device output: it printed nothing", t)
-                if t.via == "network" and result.diagnostics.get("fetch_from"):
-                    self._emit(dep, "deploy", "warning", NETWORK_FETCH_HINT, t)
+                if result.diagnostics.get("fetch_from"):  # told to fetch, never asked (D-147)
+                    t.not_fetched = True
+                    if t.via == "network":
+                        self._emit(dep, "deploy", "warning", NETWORK_FETCH_HINT, t)
                 for rest in dep.targets[idx + 1:]:
                     rest.state = TargetState.SKIPPED
                     self._emit(dep, "deploy", "skipped", "not attempted after failure", rest)

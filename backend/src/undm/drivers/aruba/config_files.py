@@ -283,6 +283,6 @@ RELOAD_NOTES = (
     "the bench).",
     "Not yet tried on a staged switch: the team's file switches off its TFTP client "
     "(no tftp client), so a switch running it may not fetch a new file. If the plan stops "
-    "with \"did not request the file\", use its console setup with erase (Stage a system), "
+    "with \"got no request for the file\", use its console setup with erase (Stage a system), "
     "then load the file.",
 )

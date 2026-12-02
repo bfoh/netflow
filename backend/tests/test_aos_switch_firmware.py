@@ -87,7 +87,7 @@ def test_secondary_copy_is_not_confused_with_the_earlier_primary_copy(rig):
     rig.switch.no_fetch_for = {"secondary"}
     r = rig.driver.stage_firmware_secondary(rig.image)
     assert r.status is ResultStatus.FAILED
-    assert "did not request the image" in r.message
+    assert "got no request for the image" in r.message
     assert rig.switch.secondary == "WC.16.09.0004"
 
 
@@ -109,7 +109,7 @@ def test_unknown_question_is_not_answered(rig):
     rig.switch.copy_question = "Erase ALL images and reformat flash? Type CONFIRM: "
     r = rig.driver.stage_firmware(rig.image)
     assert r.status is ResultStatus.FAILED
-    assert "did not request the image" in r.message and "no output for" in r.message
+    assert "got no request for the image" in r.message and "no output for" in r.message
     assert "Type CONFIRM" in r.diagnostics["device_output"]  # the technician sees the question
     assert rig.switch.keys == []  # nothing was answered
     assert rig.switch.primary == "WC.16.10.0012"

@@ -6,8 +6,11 @@ from fastapi import APIRouter
 
 from undm.api.deps import ActorDep, RegistryDep, SessionDep, SettingsDep
 from undm.api.routers.projects import get_project
-from undm.api.schemas import CheckAllIn, TroubleshootIn
+from undm.api.schemas import CheckAllIn, TransferCheckIn, TroubleshootIn
+from undm.db.models import Device
+from undm.services import audit, transfer_check
 from undm.services import troubleshoot as svc
+from undm.services.errors import NotFoundError
 from undm.services.policy import Policy
 
 router = APIRouter(prefix="/api/projects/{project_id}/troubleshoot", tags=["troubleshoot"])
@@ -38,3 +41,18 @@ def check_all(project_id: str, body: CheckAllIn, session: SessionDep, registry: 
     port. Only the system's own addresses. Audited."""
     return svc.check_all(session, get_project(session, project_id), registry, actor,
                          source=body.source, policy=Policy.from_settings(settings))
+
+
+@router.post("/transfer-check")
+def check_transfer(project_id: str, body: TransferCheckIn, session: SessionDep,
+                   registry: RegistryDep, actor: ActorDep) -> dict[str, Any]:
+    """Why the device's request for a file may not reach UNDM at its network address: this
+    PC's firewall and the policies in the BFW's files (D-147). Read only. Audited."""
+    project = get_project(session, project_id)
+    device = session.get(Device, body.device_id)
+    if device is None or device.project_id != project.id:
+        raise NotFoundError("Device not found in this system")
+    result = transfer_check.check(session, device, registry)
+    audit.record(session, actor, "troubleshoot.transfer_check", "device", device.id, details={
+        "pc": result["pc"]["outcome"], "bfw": result["bfw"]["outcome"]})
+    return result

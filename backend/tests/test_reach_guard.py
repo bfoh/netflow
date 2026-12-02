@@ -24,6 +24,9 @@ ALLOWED = {
         "every address of the system, to name traceroute hops (no connection)",
     ("services/troubleshoot.py", "(d.network_address, \"network address\")"):
         "every address of the system, to name traceroute hops (no connection)",
+    ("services/transfer_check.py", "address = device.network_address"):
+        "the file request's source address, for reading this PC's firewall and the BFW's "
+        "files only (D-147): nothing is sent to it",
     ("services/troubleshoot.py", "gateway.network_address"):
         "a simulated trace passes the BFW (no connection)",
     ("services/troubleshoot.py", "d.network_address == target"):

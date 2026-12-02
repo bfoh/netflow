@@ -16,6 +16,7 @@ import type { Device, HopAnswer, PingAnswer, TraceAnswer } from '../../types/api
 import { connectionOf, waysOf } from '../devices/connection';
 import { ConsoleWindowDialog } from '../devices/ConsoleWindowDialog';
 import { gatewayOf } from '../network/network';
+import { TransferCheckCard } from './TransferCheckCard';
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const ms = (v: number | null) => (v === null ? '*' : `${v} ms`);
@@ -89,6 +90,7 @@ export function TroubleshootPanel({ device }: { device: Device }) {
       </Card>
 
       {result?.kind === 'ping' && <PingCard answer={result.answer} />}
+      <TransferCheckCard device={device} />
       {result?.kind === 'trace' && <TraceCard answer={result.answer} names={names} />}
       {consoleOpen && <ConsoleWindowDialog device={device} opened onClose={() => setConsoleOpen(false)} />}
     </Stack>

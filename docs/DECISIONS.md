@@ -2648,3 +2648,50 @@ nothing was below.
   API also takes "network" (network address only); the UI does not offer it.
 - Not yet run on hardware: any file transfer through a BFW. Whether the BFW translates addresses
   (Q-62) is still open; the next run at a network address will show it.
+
+### D-147 Why a device's file request does not arrive: this PC's firewall and the BFW's files, read only (2026-12-02, v113)
+
+**Bench (v112, 14:33 UTC):** the Tetra switch's backup bank, run at its network address through
+the BFW, ended **Failed** as D-146 intended. The switch printed "Download of /<file> from <this
+PC> failed: Operation timed out", and UNDM's file server recorded no request at all, accepted or
+refused. So the switch sent its request and something dropped it on the way: the BFW (Fortinet:
+"Traffic flow initiated from each direction requires a policy"; the policy that lets this PC
+reach the switch over SSH does not let the switch start TFTP towards this PC) or this PC's
+Windows firewall on the adapter towards the BFW.
+
+**Decision (product owner, 2026-12-02: check both, read only).**
+- **The message says what happened:** "UNDM's file server got no request for the image from the
+  switch"; when the device's own words say it tried (this PC's address with failed, timed out,
+  unreachable): "The switch tried to fetch it, but its request did not reach this PC: something
+  on the way drops it, this PC's firewall (inbound UDP 69) or, through the BFW, a missing policy
+  …". No double full stop.
+- **This PC** (`services/pc_firewall.py`, Windows only): one fixed PowerShell script, started by
+  its full path without a shell or window, reads the adapter that holds this PC's address
+  towards the device, its network profile, that profile's firewall settings and the enabled
+  inbound rules for UNDM's own Python or any program, UDP or any protocol, with their port and
+  address filters (active policy store, so group policy counts). UNDM decides: firewall off; all
+  inbound rules ignored; a matching block rule (wins over allow rules); a matching allow rule;
+  no rule with default Block → blocked, with a `New-NetFirewallRule` command to copy (UDP 69,
+  this program, this profile, this PC's address, the device's address); a keyword UNDM does not
+  evaluate → cannot tell. UNDM never runs the command. Every cmdlet, parameter and value is
+  from Microsoft Learn (cited in the module).
+- **The BFW** (`drivers/fortinet/policies.py`, offline, through the driver hook
+  `file_path_verdict`): the files UNDM holds for the BFW (those it loaded, else its latest),
+  base then site, merged; interfaces, zones, static routes, addresses and groups, custom
+  services and groups, and the policies in file order. The answer: allowed by policy N (and,
+  with `nat enable`, that the request then arrives from the FortiGate's address and UNDM refuses
+  it, Q-62); denied by policy N; no policy (FortiOS denies traffic no policy matches); or cannot
+  tell, naming what (a VIP, a predefined service not in the file, users, negation, Internet
+  services, another VDOM). Always "in <BFW>'s files …, not its running configuration". From
+  Fortinet's FortiOS 7.4.0 CLI reference and administration guide; what was not found there is
+  said with each answer as UNDM's assumption (Q-71).
+- **Where it is shown:** after a plan in which a device at its network address never asked for
+  its file, two events: "Checked this PC: …" (with the command) and "Checked the BFW's files:
+  …". On the device's Troubleshoot tab, **File transfers to this device** → **Check the way for
+  file transfers** (`POST /api/projects/{id}/troubleshoot/transfer-check`, audited as
+  `troubleshoot.transfer_check`), with Copy. A simulated device: this PC is not checked.
+- **A configuration plan whose device did not take its file ends Failed** (as firmware plans
+  since D-146): nothing to roll back, and a rollback would need the transfer that just failed.
+  The network hint (D-146) is shown for configuration plans too.
+- Not yet run on the bench: both checks are tested with canned PowerShell answers and synthetic
+  FortiOS files only.

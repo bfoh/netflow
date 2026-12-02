@@ -1,5 +1,5 @@
 import type {
-  AuditEvent, CheckAllRow, DeviceServices, FilledAddress, NetconfHelloReading, ServicesReading, PingAnswer, TraceAnswer, FileAddresses, ReachedVia, BootstrapPreview, BootstrapProfile, BootstrapResult, ConsoleProgress, PciMapping, Compatibility, ConfigDiff, ConfigVersion, CredentialRef, CertificateSubject, Guided, SharedLoginGroup, SharedLoginsResult, ComparedFile, ConfigTemplate, GeneratedFile, LoginDefaults, TemplateFile, TemplateRole, Deployment, DeploymentSummary, Device, DeviceInput, DeviceIntent, DeviceModel, Driver, FirmwareImage, GenerateResult, OperationResult, Policy, Project, SafetySwitch, SerialPort, StagingIndex, StagingPlan, StagingStepInput, Topology, TopologyLink, TopologyLinkInput, Via,
+  AuditEvent, CheckAllRow, DeviceServices, FilledAddress, NetconfHelloReading, ServicesReading, PingAnswer, TraceAnswer, FileAddresses, ReachedVia, BootstrapPreview, BootstrapProfile, BootstrapResult, ConsoleProgress, PciMapping, Compatibility, ConfigDiff, ConfigVersion, CredentialRef, CertificateSubject, Guided, SharedLoginGroup, SharedLoginsResult, ComparedFile, ConfigTemplate, GeneratedFile, LoginDefaults, TemplateFile, TemplateRole, Deployment, DeploymentSummary, Device, DeviceInput, DeviceIntent, DeviceModel, Driver, FirmwareImage, GenerateResult, OperationResult, Policy, Project, SafetySwitch, SerialPort, StagingIndex, StagingPlan, StagingStepInput, Topology, TopologyLink, TopologyLinkInput, TransferCheck, Via,
 } from '../types/api';
 
 const ACTOR_KEY = 'undm.actor';
@@ -232,6 +232,9 @@ export const api = {
   traceroute: (pid: string, body: { source: string; target: string }) =>
     request<TraceAnswer>('POST', `/projects/${pid}/troubleshoot/traceroute`, body),
   checkAll: (pid: string, source = 'pc') => request<CheckAllRow[]>('POST', `/projects/${pid}/troubleshoot/check-all`, { source }),
+  /** This PC's firewall and the BFW's files for a file the device fetches (D-147); read only. */
+  transferCheck: (pid: string, deviceId: string) =>
+    request<TransferCheck>('POST', `/projects/${pid}/troubleshoot/transfer-check`, { device_id: deviceId }),
   fileAddresses: (id: string) => request<FileAddresses>('GET', `/devices/${id}/file-addresses`),
   fillNetworkAddresses: (pid: string) => request<FilledAddress[]>('POST', `/projects/${pid}/network-addresses/fill`),
   setNetworkAddress: (id: string, body: { address: string | null; file?: string | null; line?: number | null }) =>

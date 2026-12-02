@@ -60,3 +60,37 @@ describe('troubleshooting (D-128)', () => {
     expect(screen.getByRole('button', { name: 'Ping' })).toBeDisabled();
   });
 });
+
+describe('file transfers to a device (D-147)', () => {
+  it("shows what this PC and the BFW's files say, with the command to copy", async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const real = device({ id: 'tt', name: 'abc-tt', environment: 'lab', driver_id: 'ssh.blackbox.lig1014a',
+      network_address: '198.51.100.21' });
+    const calls = mockApi({ '/devices/tt': real, '/projects/p1': project, '/projects/p1/devices': [fw, real],
+      '/projects/p1/troubleshoot/transfer-check': {
+        device: 'abc-tt', address: '198.51.100.21', pc_address: '192.0.2.50',
+        pc: { outcome: 'blocked', text: 'This PC\'s firewall drops the request on the adapter Ethernet 2.',
+          command: 'New-NetFirewallRule -DisplayName "UNDM file server (TFTP)" -Profile Public', adapter: 'Ethernet 2',
+          profile: 'Public', rules: [] },
+        bfw: { outcome: 'denied', text: "In abc-fw's file base.conf (not its running configuration): no policy lets port3 → port1 through.",
+          notes: ['the first matching policy in the file\'s order decides'], device: 'abc-fw', files: ['base.conf'] } } });
+    renderAt('/devices/tt?tab=troubleshoot');
+    expect(await screen.findByRole('heading', { name: 'File transfers to this device' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Check the way for file transfers' }));
+    expect(await screen.findByText(/drops the request on the adapter Ethernet 2/)).toBeInTheDocument();
+    expect(screen.getByText(/no policy lets port3 → port1 through/)).toBeInTheDocument();
+    expect(screen.getByText(/New-NetFirewallRule -DisplayName/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+    expect(screen.getByText(/UNDM assumes: the first matching policy/)).toBeInTheDocument();
+    const sent = calls.find((c) => c.url === '/api/projects/p1/troubleshoot/transfer-check');
+    expect(JSON.parse(String(sent!.init!.body))).toEqual({ device_id: 'tt' });
+  });
+
+  it('is not offered for a device without a network address', async () => {
+    mockApi({ '/devices/a': a, '/projects/p1': project, '/projects/p1/devices': [fw, a] });
+    renderAt('/devices/a?tab=troubleshoot');
+    expect(await screen.findByRole('heading', { name: 'Ping and traceroute' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'File transfers to this device' })).not.toBeInTheDocument();
+  });
+});
+

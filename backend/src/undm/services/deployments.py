@@ -57,7 +57,7 @@ from undm.orchestration.free_address import FreeAddressOrchestrator
 from undm.orchestration.license import LicenseOrchestrator
 from undm.orchestration.restart import RestartOrchestrator
 from undm.security import credentials as creds
-from undm.services import app_settings, audit, guided, reach
+from undm.services import app_settings, audit, guided, reach, transfer_check
 from undm.services.devices import (
     build_driver,
     build_driver_at,
@@ -1171,6 +1171,29 @@ class DeploymentService:
             self._unlock_devices(rec)
             audit.record(self.s, actor, "deployment.execute", "deployment", rec.id, rec.state,
                          {"dry_run": rec.dry_run})
+            self.s.commit()
+            self._explain_not_fetched(rec, dep)
+
+    def _explain_not_fetched(self, rec: DeploymentRecord, dep: Deployment) -> None:
+        """A device at its network address that never asked for its file: what this PC's
+        firewall and the BFW's files say about its request, as events (D-147). Read only;
+        after the devices are released."""
+        for t in dep.targets:
+            if not (t.not_fetched and t.via == "network"):
+                continue
+            device = self.s.get(Device, t.device_id)
+            if device is None:
+                continue
+            try:
+                lines = transfer_check.event_lines(
+                    transfer_check.check(self.s, device, self.registry))
+            except Exception as e:  # noqa: BLE001 - a check that fails is said, not raised
+                lines = [("warning", "UNDM could not check the way of the file request: "
+                                     f"{type(e).__name__}: {e}")]
+            for status, message in lines:
+                rec.events.append(DeploymentEventRecord(
+                    seq=len(rec.events), timestamp=datetime.now(UTC), device_id=t.device_id,
+                    stage="deploy", status=status, message=message))
             self.s.commit()
 
     # -- plans that need attention (D-088) ---------------------------------------------

@@ -50,6 +50,8 @@ SSH_CAPABILITIES = frozenset(
 
 # Lines that carry no configuration or are never displayed in running config.
 _ALWAYS_IGNORED = {"!", "end", "exit", "next", "no shutdown", "set status up"}
+# A device's own words that it gave up fetching a file (failed, timed out, unreachable).
+_GAVE_UP = re.compile(r"fail|timed?\s*out|timeout|unreachable|no response", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -258,20 +260,30 @@ class SshCliDriver(DeviceDriver):
         refused = list(refused_fn(name)) if callable(refused_fn) else []
         elsewhere = sorted({r.client for r in refused if r.client != client})
         printed = " ".join(redact_text(reply).split())
-        parts = [f"{who} did not request {what} from UNDM's file server "
+        device = who[:1].lower() + who[1:]
+        # Its own words say it tried and gave up (e.g. "Download of /x from <this PC> failed:
+        # Operation timed out", bench 2026-12-02): the request left it and did not arrive (D-147).
+        tried = server_ip in printed and bool(_GAVE_UP.search(printed))
+        parts = [f"UNDM's file server got no request for {what} from {device} "
                  f"({detail or 'it returned to its prompt'}). It was told to fetch "
                  f"tftp://{server_ip}/{name}; UNDM serves it only to {client}."]
         if elsewhere:
             parts.append(f"A request for it came from {', '.join(elsewhere)}, not from {client}: "
                          "something between them changes the device's address (for example "
                          "the BFW translating it). Run the plan at its bench address.")
+        elif tried:
+            parts.append(f"{who} tried to fetch it, but its request did not reach this PC: "
+                         "something on the way drops it, this PC's firewall (inbound UDP 69) "
+                         "or, through the BFW, a missing policy that lets the device reach "
+                         f"{server_ip}.")
         else:
             parts.append("No request for it reached this PC: check this PC's firewall (inbound "
                          f"UDP 69) and that the device can reach {server_ip}.")
-        parts.append(f"It printed: {printed[-300:]}." if printed else "It printed nothing.")
+        shown = printed[-300:].rstrip(". ")
+        parts.append(f"It printed: {shown}." if shown else "It printed nothing.")
         parts.append("Nothing was changed.")
         diagnostics: dict[str, object] = {
-            "device_output": printed[-600:], "unchanged": True,
+            "device_output": printed[-600:], "unchanged": True, "tried": tried,
             "refused_from": elsewhere, "fetch_from": server_ip, "served_to": client}
         return " ".join(parts), diagnostics
 
