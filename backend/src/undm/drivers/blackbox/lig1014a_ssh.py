@@ -452,10 +452,24 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         client = self.target.management_address
         # File names the switch accepts ('copy ?'): letters, digits, . - _; at most 63.
         name = f"undm-{hashlib.sha256(config.encode()).hexdigest()[:10]}.txt"
+        # An earlier fetch of the same file is not this one (D-146); the first request gets
+        # first_request_wait, as a firmware image does (D-148: the switch was still
+        # "Loading" when 20 s of silence ended the wait, bench 2026-12-03).
+        before = files.last_transfer(name, client)
+        asked = [time.monotonic()]
+
+        def current() -> TransferInfo | None:
+            record = files.last_transfer(name, client)
+            return None if record is before else record
 
         def fetching(_: str) -> bool:
-            record = files.last_transfer(name, client)
+            record = current()
             return record is not None and not record.completed and not record.error
+
+        def patient(out: str) -> bool:
+            if current() is None:
+                return time.monotonic() - asked[0] < self.first_request_wait
+            return fetching(out)
 
         fd, tmp = tempfile.mkstemp(prefix="undm-config-", suffix=".txt")
         talk = None
@@ -463,10 +477,11 @@ class BlackBoxLig1014aSsh(SshCliDriver):
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
                 f.write(config)
             server_ip = files.offer(Path(tmp), name, client)
+            asked[0] = time.monotonic()
             talk = self._dialogue(
                 f"copy tftp://{server_ip}/{name} startup-config", [],
                 timeout=self.load_timeout, idle_timeout=self.command_quiet,
-                patient=fetching, prompt_ok=lambda out: not fetching(out))
+                patient=patient, prompt_ok=lambda out: not fetching(out))
         except Exception as e:  # noqa: BLE001
             return self._fail(op, e)
         finally:
@@ -474,7 +489,7 @@ class BlackBoxLig1014aSsh(SshCliDriver):
             with contextlib.suppress(OSError):
                 os.unlink(tmp)
         assert talk is not None
-        transfer = self._settled_transfer(name)
+        transfer = self._settled_transfer(name, since=before)
         reply = _answer(talk.output)
         diagnostics: dict[str, object] = {
             "device_output": " ".join(redact_text(reply).split())[-600:]}

@@ -44,6 +44,18 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v114: file loads wait longer, the checks on the device's row (D-148)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. A Black Box file load now waits up to 60 s for the switch's request (it stopped after 20 s
+   while the switch was still "Loading").
+3. If the request still does not arrive, the device's row in the plan shows the two checks and,
+   when neither finds the cause, a third line with a command to run in the **BFW's SSH window
+   while the next plan waits for the file**: it shows whether the switch's request reaches the
+   BFW and whether it leaves towards this PC. It only watches; it changes nothing.
+4. Please send: the plan's "Checked …" lines (or Troubleshoot → Check the way for file transfers
+   → Copy), and the BFW's output of that command if you can run it. They answer Q-62 and Q-71.
+5. Until the path through the BFW is open: **Where it runs: Bench address only**.
+
 ## What is new in v113: what drops a file request on the way (D-147)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. The Tetra switch's device page → **Troubleshoot** → **File transfers to this device** →

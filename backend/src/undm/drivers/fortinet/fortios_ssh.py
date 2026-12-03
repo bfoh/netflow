@@ -55,6 +55,7 @@ from undm.drivers.fortinet.config_files import (
     script_statements,
 )
 from undm.drivers.fortinet.config_files import file_addresses as fortios_file_addresses
+from undm.drivers.fortinet.policies import capture_hint as fortios_capture_hint
 from undm.drivers.fortinet.policies import path_verdict as fortios_path_verdict
 from undm.drivers.ssh import base as ssh_base
 from undm.drivers.ssh.base import SSH_CAPABILITIES, Dialogue, LoginDialogueError, SshCliDriver
@@ -178,6 +179,10 @@ class FortiOSSsh(SshCliDriver):
     def file_path_verdict(cls, texts: list[str], source: str, destination: str,
                           protocol: str = "udp", port: int = 69) -> PathVerdict | None:
         return fortios_path_verdict(texts, source, destination, protocol, port)
+
+    @classmethod
+    def capture_hint(cls, source: str, port: int) -> str | None:
+        return fortios_capture_hint(source, port)
 
     @classmethod
     def inspect_config_file(cls, text: str) -> ConfigFileReport | None:

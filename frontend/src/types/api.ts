@@ -106,6 +106,8 @@ export interface TransferCheckPart {
 export interface TransferCheck {
   device: string; address: string | null; pc_address: string | null;
   pc: TransferCheckPart; bfw: TransferCheckPart;
+  /** When neither check shows what drops the request: what else, and how to watch the BFW (D-148). */
+  summary?: string | null;
 }
 export interface CheckAllRow {
   device_id: string; address: string; via: ReachedVia; state: 'answers' | 'no_answer' | 'simulated' | 'no_address' | 'not_tried';

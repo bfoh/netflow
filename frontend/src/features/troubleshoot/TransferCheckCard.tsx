@@ -1,4 +1,4 @@
-import { Button, Card, Code, CopyButton, Group, Stack, Text, Title } from '@mantine/core';
+import { Button, Card, CopyButton, Group, Stack, Text, Title } from '@mantine/core';
 import { IconShieldSearch } from '@tabler/icons-react';
 import { useState } from 'react';
 
@@ -8,6 +8,7 @@ import { InlineStatus } from '../../components/InlineStatus';
 import { useAction } from '../../hooks/queries';
 import { api } from '../../services/api';
 import type { Device, TransferCheck, TransferCheckPart } from '../../types/api';
+import { ADMIN_NOTE, CommandToCopy } from './CommandToCopy';
 import { transferCheckText } from './transferText';
 
 const TONE: Record<TransferCheckPart['outcome'], Exclude<Tone, 'simulated'>> = {
@@ -23,16 +24,7 @@ function Part({ label, part }: { label: string; part: TransferCheckPart }) {
   return (
     <Stack gap={4}>
       <InlineStatus tone={TONE[part.outcome]} size="sm"><b>{label}: {WORD[part.outcome]}.</b> {part.text}</InlineStatus>
-      {part.command && (
-        <Stack gap={4} pl="lg">
-          <Text size="xs" c="dimmed">To let it in, a person with administrator rights can run this in PowerShell as
-            administrator. UNDM never runs it.</Text>
-          <Code block style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{part.command}</Code>
-          <Group><CopyButton value={part.command}>
-            {({ copied, copy }) => <Button size="xs" variant="default" onClick={copy}>{copied ? 'Copied' : 'Copy command'}</Button>}
-          </CopyButton></Group>
-        </Stack>
-      )}
+      {part.command && <CommandToCopy command={part.command} note={ADMIN_NOTE} />}
       {!!part.notes?.length && <Text size="xs" c="dimmed" pl="lg">UNDM assumes: {part.notes.join('; ')}.</Text>}
     </Stack>
   );
@@ -65,6 +57,7 @@ export function TransferCheckCard({ device }: { device: Device }) {
         <Stack gap="sm" mt="md" aria-live="polite">
           <Part label="This PC" part={result.pc} />
           <Part label="The BFW's files" part={result.bfw} />
+          {result.summary && <InlineStatus tone="warning" size="sm">{result.summary}</InlineStatus>}
           <Group justify="flex-end"><CopyButton value={transferCheckText(result)}>
             {({ copied, copy }) => <Button size="xs" variant="default" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>}
           </CopyButton></Group>

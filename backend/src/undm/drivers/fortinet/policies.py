@@ -316,3 +316,14 @@ def path_verdict(texts: list[str], source: str, destination: str, protocol: str 
                                  "traffic no policy matches. The device starts the transfer, so "
                                  f"a policy is needed in this direction ({way}).",
                        notes=tuple(notes))
+
+
+def capture_hint(source: str, port: int) -> str:
+    """What a person can run in the FortiGate's CLI, while a device asks for a file, to see
+    where its request stops (D-148). Syntax from the FortiOS 7.4.0 administration guide,
+    "Performing a sniffer trace or packet capture": ``diagnose sniffer packet <interface>
+    <'filter'> <verbose> <count> <tsformat>``, interface ``any``, the filter in single quotes,
+    verbose 4 = packet headers with the interface name, ``l`` = local time. The filter's own
+    form (``host … and port …``) is the common tcpdump form, not confirmed there (Q-71)."""
+    return f"diagnose sniffer packet any 'host {source} and port {port}' 4 20 l"
+

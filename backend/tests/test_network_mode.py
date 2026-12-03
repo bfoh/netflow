@@ -485,7 +485,8 @@ def test_the_modems_ssh_window_allows_the_host_key_its_unit_offers(env, monkeypa
 
 
 # -- why a file request does not arrive (D-147) ---------------------------------------------
-TWO_SIDED_BFW = ("#config-version=FG101F-7.4.0\nconfig system interface\n"
+TWO_SIDED_BFW = ("#config-version=FG101F-7.4.0-FW-build0000:opmode=0:vdom=0:user=admin\n"
+                 "config system interface\n"
                  "    edit \"port1\"\n        set ip 192.0.2.1 255.255.255.0\n    next\n"
                  "    edit \"port3\"\n        set ip 198.51.100.1 255.255.255.0\n    next\nend\n"
                  "config firewall service custom\n    edit \"TFTP\"\n"
@@ -512,7 +513,9 @@ def test_the_way_of_a_file_request_is_checked_on_this_pc_and_in_the_bfws_files(
     assert got["pc"]["outcome"] == "simulated"  # this PC is not read for a simulated device
     bfw = got["bfw"]
     assert bfw["outcome"] == "denied" and bfw["device"] == "abc-fw"
-    assert "In abc-fw's file abc-fw-base.conf (not loaded by UNDM" in bfw["text"]
+    # The newest complete file, with the newest site file (D-148): here make_system's script.
+    assert bfw["files"] == ["abc-fw-base.conf", "abc-fw.cfg"]
+    assert "In abc-fw's files abc-fw-base.conf, abc-fw.cfg (not loaded by UNDM" in bfw["text"]
     assert "no policy lets port3 → port1 through for UDP 69 (TFTP)" in bfw["text"]
     assert c.post(f"/api/devices/{fw}/configs/import", json={
         "filename": "abc-fw-policy.conf", "text": TWO_SIDED_BFW + TFTP_POLICY}).status_code == 201
@@ -567,3 +570,44 @@ def test_a_plan_whose_device_never_asked_for_its_file_says_what_was_checked(env,
     c.post(f"/api/deployments/{bench['id']}/approve", json={})
     done = c.post(f"/api/deployments/{bench['id']}/execute").json()
     assert not any(e["message"].startswith("Checked") for e in done["events"])
+
+
+def test_the_bfws_base_and_site_files_are_read_together_and_nothing_found_is_said(
+        env, monkeypatch):
+    # D-148: files not loaded by UNDM: the newest complete file and the newest site file. When
+    # neither check shows what drops the request, how to see where it stops on the BFW.
+    c, _ = env
+    pid, fw, sw, _ = make_system(c)
+    give_network_addresses(c, fw, sw)
+    pc_at(monkeypatch, PC_AT_PORT1)
+    assert c.post(f"/api/devices/{fw}/configs/import", json={
+        "filename": "abc-fw-base.conf", "text": TWO_SIDED_BFW}).status_code == 201
+    site = TFTP_POLICY  # a script: no backup header, the services come from the base file
+    imported = c.post(f"/api/devices/{fw}/configs/import", json={
+        "filename": "abc-fw-site.txt", "text": site}).json()
+    assert imported["inspection"]["apply_mode"] == "merge", imported
+    got = c.post(f"/api/projects/{pid}/troubleshoot/transfer-check",
+                 json={"device_id": sw}).json()
+    bfw = got["bfw"]
+    assert (bfw["outcome"], bfw["policy"]) == ("allowed", "7"), bfw
+    assert bfw["files"] == ["abc-fw-base.conf", "abc-fw-site.txt"]
+    assert "In abc-fw's files abc-fw-base.conf, abc-fw-site.txt (not loaded by UNDM" in bfw["text"]
+    summary = got["summary"]
+    assert summary.startswith("Neither check shows what drops the request.")
+    assert f"diagnose sniffer packet any 'host {NET_SW} and port 69' 4 20 l" in summary
+    assert "run this in abc-fw's SSH window" in summary
+
+
+def test_a_check_that_finds_the_cause_adds_no_summary():
+    from undm.services.transfer_check import event_lines
+
+    found = {"address": NET_SW, "summary": None,
+             "pc": {"outcome": "blocked", "text": "This PC's firewall drops it.",
+                    "command": "New-NetFirewallRule -DisplayName \"x\""},
+             "bfw": {"outcome": "allowed", "text": "policy 7 lets it through."}}
+    lines = event_lines(found)
+    assert [s for s, _ in lines] == ["warning", "ok"]
+    assert lines[0][1].endswith("Command to copy (PowerShell as administrator): "
+                                "New-NetFirewallRule -DisplayName \"x\"")
+    lines = event_lines({**found, "summary": "Neither check shows what drops the request."})
+    assert lines[-1] == ("warning", "Checked both: Neither check shows what drops the request.")

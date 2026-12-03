@@ -248,6 +248,29 @@ describe('application shell', () => {
     expect(screen.queryByText(/Real-device changes are/)).not.toBeInTheDocument();
   });
 
+  it('a device whose file request never arrived shows the checks on its row, with the command to copy (D-148)', async () => {
+    const pol = { enable_real_device_writes: true, enable_real_device_firmware: false, allow_production_read_only: false,
+      allow_production_deployments: true, require_separate_approver: false, firmware_require_separate_approver: true, locked: [] };
+    const command = 'New-NetFirewallRule -DisplayName "UNDM file server (TFTP)" -Profile Public';
+    const dep = { id: 'dep1', project_id: 'p1', kind: 'configuration', state: 'failed', dry_run: false, apply_mode: 'replace',
+      created_by: 'a', approved_by: 'b', created_at: '', updated_at: '', firmware_image_id: null, window_start: null,
+      window_end: null, approved_at: null, targets: [{ device_id: 'd1', position: 0, config_version_id: null, backup_version_id: null,
+        state: 'apply_failed', diff: '', message: "UNDM's file server got no request for the file from the switch.",
+        via: 'network', address: '198.51.100.21' }],
+      events: [
+        { seq: 1, timestamp: '', device_id: 'd1', stage: 'deploy', status: 'warning',
+          message: `Checked this PC: This PC's firewall drops the request. Command to copy (PowerShell as administrator): ${command}` },
+        { seq: 2, timestamp: '', device_id: 'd1', stage: 'deploy', status: 'ok',
+          message: "Checked the BFW's files: policy 7 lets port3 → port1 through for UDP 69 (TFTP)." },
+        { seq: 3, timestamp: '', device_id: 'other', stage: 'deploy', status: 'warning', message: 'Checked this PC: another device' }] };
+    mockApi({ '/policy': pol, '/deployments/dep1': dep, '/projects/p1/devices': [device({ environment: 'lab', driver_id: 'ssh.aruba.aoscx' })] });
+    renderAt('/plans/dep1');
+    expect((await screen.findAllByText("Checked this PC: This PC's firewall drops the request.")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(command).length).toBeGreaterThan(0);  // its own block, to copy
+    expect(screen.getAllByRole('button', { name: 'Copy command', hidden: true }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Checked the BFW's files: policy 7 lets/).length).toBeGreaterThan(0);
+  });
+
   it('a plan page approves and runs in one press, and Run says why it cannot start (D-141)', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const pol = { enable_real_device_writes: false, enable_real_device_firmware: false, allow_production_read_only: false,

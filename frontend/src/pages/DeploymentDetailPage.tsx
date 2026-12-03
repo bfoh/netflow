@@ -20,6 +20,7 @@ import { DECISION_LABEL, type DecisionMode, decisionFor } from '../features/plan
 import { ReasonButton } from '../components/ReasonButton';
 import type { Deployment, Device } from '../types/api';
 import { whereItRan } from '../features/plans/where';
+import { CheckLine } from '../features/troubleshoot/CommandToCopy';
 import { applyModeLabel, PLAN_STAGES, planKind, stageLabel, stateLabel } from '../services/labels';
 import { DialogError } from '../components/ConfirmDialog';
 import { useConfirm } from '../hooks/useConfirm';
@@ -356,6 +357,9 @@ export function DeploymentDetailPage() {
               <Accordion.Panel>
                 <Stack gap="xs">
                   {t.message && <Text size="sm" c={t.state.includes('fail') || t.state.includes('manual') ? 'red' : undefined}>{t.message}</Text>}
+                  {/* Why its file request did not arrive: this PC and the BFW's files (D-147, D-148). */}
+                  {d.events.filter((e) => e.device_id === t.device_id && e.message.startsWith('Checked ')).map((e) => (
+                    <CheckLine key={e.seq} message={e.message} ok={e.status === 'ok'} />))}
                   {t.credential_after_ref_id && (
                     <Text size="xs" c="dimmed">After loading, UNDM logs in with the login chosen for this file and keeps it for the device.</Text>
                   )}

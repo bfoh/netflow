@@ -2695,3 +2695,40 @@ Windows firewall on the adapter towards the BFW.
   The network hint (D-146) is shown for configuration plans too.
 - Not yet run on the bench: both checks are tested with canned PowerShell answers and synthetic
   FortiOS files only.
+
+### D-148 File loads at a network address: wait like firmware, say the switch started, show the checks on its row (2026-12-03, v114)
+
+**Bench (v113):** the Tetra switch's file, at its network address through the BFW, ended
+**Failed**, nothing changed: "UNDM's file server got no request for the file from the switch (no
+output for 20 s) … It printed: % Loading /<file> from TFTP server <this PC>". The person reported
+both checks of D-147 as "open or cannot tell".
+
+**What the code showed.**
+- The Black Box file load gave up after 20 s of silence (`command_quiet`): the switch was still
+  "Loading". Firmware got 60 s for the first request in D-146; the file load did not. (The
+  FortiGate and the 2930F already wait 60 s.)
+- "% Loading … from TFTP server <this PC>" shows the switch started fetching, but only words like
+  failed or timed out counted as "tried".
+- The check results were only in the event log, below the device's row the person reads.
+- When UNDM had not loaded the BFW's files, the BFW check read only the newest single file: a
+  site file alone lacks the base file's services and objects, so it often could not tell.
+
+**Decision (product owner, 2026-12-03: better waiting and messages).**
+- The Black Box file load waits `first_request_wait` (60 s) for the switch's first request, as its
+  firmware step does; an earlier fetch of the same file does not count.
+- Words naming this PC's address with loading, download or fetch: "The switch started fetching it
+  from <this PC>, but its request did not reach this PC: …".
+- The BFW check reads, when UNDM did not load the BFW's files, its newest complete file and its
+  newest site file together, and names both.
+- When neither check shows what drops the request (this PC allowed, off or cannot tell; the BFW's
+  files allow it or cannot tell): a third line, "Checked both: Neither check shows what drops the
+  request …", with the other causes (the BFW's running policies differ from its files; the device
+  does not send the request through the BFW) and, from the BFW's driver (`capture_hint`), a
+  read-only command to run in the BFW's SSH window while a plan waits for the file: `diagnose
+  sniffer packet any 'host <device> and port 69' 4 20 l` (FortiOS 7.4 administration guide,
+  "Performing a sniffer trace or packet capture"; the filter's form is UNDM's assumption, Q-71).
+  UNDM never runs it. The Troubleshoot card shows the same line.
+- The plan page shows a device's "Checked …" lines on its row, with the command in a block to copy.
+- Loads on a live site run with Where it runs: Bench address only until the team or IT opens the
+  path through the BFW (a policy from the device's network to this PC for TFTP, UDP 69, and a
+  firewall rule on this PC). Not yet run on the bench.

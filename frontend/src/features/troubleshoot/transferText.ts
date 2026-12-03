@@ -7,5 +7,6 @@ export function transferCheckText(r: TransferCheck): string {
   if (r.pc.command) lines.push(`Command (PowerShell as administrator): ${r.pc.command}`);
   lines.push(`The BFW's files: ${r.bfw.text}`);
   if (r.bfw.notes?.length) lines.push(`UNDM assumes: ${r.bfw.notes.join('; ')}.`);
+  if (r.summary) lines.push(r.summary);
   return lines.join('\n');
 }

@@ -349,6 +349,13 @@ class DeviceDriver:
         return None
 
     @classmethod
+    def capture_hint(cls, source: str, port: int) -> str | None:
+        """For a firewall: a read-only command a person can run on it to see whether traffic
+        from ``source`` to ``port`` passes it (D-148), with where its syntax comes from; None
+        if the driver documents none. UNDM never runs it."""
+        return None
+
+    @classmethod
     def missing_capabilities(cls, op: DeviceOperation) -> frozenset[Capability]:
         return REQUIRED_CAPABILITIES.get(op, frozenset()) - cls.capabilities()
 

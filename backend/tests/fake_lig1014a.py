@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -84,6 +85,10 @@ class FakeLig1014A:
     tftp_port: object = 69  # callable returning UNDM's TFTP port, for 'copy tftp://'
     password_after_load: str | None = None  # admin password the loaded file sets
     copy_refusal: str = ""  # e.g. a synthetic '% ...' line: the file is refused
+    # 'copy tftp://': fetch | late (asks only after copy_delay s) | loading_silent (prints the
+    # bench's "% Loading ... from TFTP server ..." and nothing more: its request never arrives)
+    copy_mode: str = "fetch"
+    copy_delay: float = 0.0
     reload_ignored: bool = False
     down_for_connects: int = 1
     startup: str | None = None  # file loaded into the startup configuration
@@ -129,6 +134,23 @@ class FakeLig1014A:
             return
         self._out += "\r\n".join(lines) + "\r\n" + self.prompt_text()
 
+    def _copy(self, server: str, name: str) -> None:
+        if self.copy_mode == "late":
+            time.sleep(self.copy_delay)
+        port = self.tftp_port() if callable(self.tftp_port) else self.tftp_port
+        buf = io.BytesIO()
+        tftpy.TftpClient(server, port, {}).download(name, buf, timeout=2)
+        self.fetched.append(name)
+        if self.copy_refusal:  # fetched, then refused: the startup config is unchanged
+            self._out += self.copy_refusal + "\r\n" + self.prompt_text()
+            return
+        data = buf.getvalue()
+        self.startup = data.decode()
+        self._out += (f"% Loading /{name} from TFTP server {server}\r\n"
+                      f"% Saving {len(data)} bytes to flash:startup-config\r\n"
+                      "Import Done! Configuration will become active after reboot!\r\n"
+                      + self.prompt_text())  # bench wording
+
     def write(self, data: str) -> None:
         if self._rest is not None:  # at the page prompt: one key, no Enter
             self.keys.append(data)
@@ -146,19 +168,14 @@ class FakeLig1014A:
                 serial=f" {self.serial}" if self.serial else "",
                 name=f" {self.hostname}" if self.hostname else ""))
         elif m := re.fullmatch(r"copy tftp://([^/\s]+)/(\S+) startup-config", text):
-            port = self.tftp_port() if callable(self.tftp_port) else self.tftp_port
-            buf = io.BytesIO()
-            tftpy.TftpClient(m.group(1), port, {}).download(m.group(2), buf, timeout=2)
-            self.fetched.append(m.group(2))
-            if self.copy_refusal:  # fetched, then refused: the startup config is unchanged
-                self._out += self.copy_refusal + "\r\n" + self.prompt_text()
+            if self.copy_mode == "loading_silent":  # the bench's words, 2026-12-03
+                self._out += f"% Loading /{m.group(2)} from TFTP server {m.group(1)}\r\n"
                 return
-            data = buf.getvalue()
-            self.startup = data.decode()
-            self._out += (f"% Loading /{m.group(2)} from TFTP server {m.group(1)}\r\n"
-                          f"% Saving {len(data)} bytes to flash:startup-config\r\n"
-                          "Import Done! Configuration will become active after reboot!\r\n"
-                          + self.prompt_text())  # bench wording
+            if self.copy_mode == "late":  # asks after a pause, as a slow switch might
+                threading.Thread(target=self._copy, args=(m.group(1), m.group(2)),
+                                 daemon=True).start()
+                return
+            self._copy(m.group(1), m.group(2))
         elif m := re.fullmatch(r"firmware upgrade tftp://([^/\s]+)/(\S+)", text):
             if self.upgrade_mode == "silent":
                 return  # never asks for the image and prints nothing (synthetic)

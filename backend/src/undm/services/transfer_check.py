@@ -13,9 +13,11 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from undm.db.models import Device
+from undm.db.models import ConfigVersion, Device
+from undm.drivers.base import ApplyMode
 from undm.drivers.registry import DriverRegistry
 from undm.services import pc_firewall, reach
 
@@ -33,6 +35,32 @@ def _pc(device: Device, registry: DriverRegistry, address: str,
     return {**asdict(found), "rules": list(found.rules)}
 
 
+def _bfw_files(session: Session, gateway: Device,
+               registry: DriverRegistry) -> tuple[list[ConfigVersion], bool]:
+    """The BFW's files to read: those UNDM loaded on it (its latest staging plan); else its
+    newest complete file and its newest site file together (D-148): a site file alone lacks the
+    services and objects its base file defines."""
+    files, loaded = reach._loaded_files(session, gateway)
+    if loaded or gateway.driver_id not in registry:
+        return files, loaded
+    driver = registry.get(gateway.driver_id)
+    recent = session.scalars(
+        select(ConfigVersion).where(ConfigVersion.device_id == gateway.id,
+                                    ConfigVersion.kind.in_(("imported", "generated")))
+        .order_by(ConfigVersion.created_at.desc()).limit(20)).all()
+    base: ConfigVersion | None = None
+    site: ConfigVersion | None = None
+    for version in recent:
+        report = driver.inspect_config_file(version.text)
+        mode = report.apply_mode if report else None
+        if mode is ApplyMode.REPLACE and base is None:
+            base = version
+        elif mode is ApplyMode.MERGE and site is None:
+            site = version
+    chosen = [v for v in (base, site) if v is not None]
+    return (chosen or files), False
+
+
 def _bfw(session: Session, device: Device, registry: DriverRegistry, address: str,
          pc_address: str | None) -> dict[str, Any]:
     gateway = reach.default_gateway(device.project) if device.project else None
@@ -44,7 +72,7 @@ def _bfw(session: Session, device: Device, registry: DriverRegistry, address: st
                                               "say what reaches it from its networks."}
     if pc_address is None:
         return {"outcome": "unknown", "text": f"This PC has no route to {address}."}
-    files, loaded = reach._loaded_files(session, gateway)
+    files, loaded = _bfw_files(session, gateway, registry)
     if not files:
         return {"outcome": "unknown", "device": gateway.name,
                 "text": f"UNDM holds no file for {gateway.name}: import its files to check "
@@ -75,9 +103,36 @@ def check(session: Session, device: Device, registry: DriverRegistry) -> dict[st
                 "pc": {"outcome": "unknown", "text": problem},
                 "bfw": {"outcome": "unknown", "text": problem}}
     pc_address = reach.pc_address_towards(address)
-    return {"device": device.name, "address": address, "pc_address": pc_address,
-            "pc": _pc(device, registry, address, pc_address),
-            "bfw": _bfw(session, device, registry, address, pc_address)}
+    result: dict[str, Any] = {
+        "device": device.name, "address": address, "pc_address": pc_address,
+        "pc": _pc(device, registry, address, pc_address),
+        "bfw": _bfw(session, device, registry, address, pc_address)}
+    result["summary"] = _none_found(result, device, registry)
+    return result
+
+
+def _none_found(result: dict[str, Any], device: Device, registry: DriverRegistry) -> str | None:
+    """When neither check shows what drops the request: what else it can be, and how to see
+    where it stops on the BFW, if its driver documents a way (D-148)."""
+    pc, bfw = result["pc"], result["bfw"]
+    if pc["outcome"] not in ("allowed", "off", "unknown", "simulated"):
+        return None
+    if bfw["outcome"] not in ("allowed", "unknown") or bfw.get("translated"):
+        return None
+    gateway = reach.default_gateway(device.project) if device.project else None
+    text = ("Neither check shows what drops the request. The BFW's running policies may differ "
+            "from its files, or the device may not send the request through the BFW (its "
+            "gateway or route).")
+    driver = registry.get(gateway.driver_id) \
+        if gateway is not None and gateway.driver_id in registry else None
+    hint = driver.capture_hint(str(result["address"]), PORT) if driver else None
+    if gateway is not None and hint:
+        text += (f" To see where it stops, run this in {gateway.name}'s SSH window while a plan "
+                 f"waits for the file: {hint}. No line: the request does not reach the BFW. "
+                 "Lines on the device's side only: the BFW drops it. A line towards this PC: it "
+                 "is dropped after the BFW or on this PC. (Syntax from the vendor's guide; the "
+                 "filter's form is UNDM's assumption, Q-71.)")
+    return text
 
 
 def event_lines(result: dict[str, Any]) -> list[tuple[str, str]]:
@@ -93,4 +148,6 @@ def event_lines(result: dict[str, Any]) -> list[tuple[str, str]]:
         text += " (UNDM assumes: " + "; ".join(bfw["notes"]) + ".)"
     out.append(("ok" if bfw["outcome"] == "allowed" and not bfw.get("translated") else
                 "warning", text))
+    if result.get("summary"):
+        out.append(("warning", f"Checked both: {result['summary']}"))
     return out

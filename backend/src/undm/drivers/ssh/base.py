@@ -52,6 +52,9 @@ SSH_CAPABILITIES = frozenset(
 _ALWAYS_IGNORED = {"!", "end", "exit", "next", "no shutdown", "set status up"}
 # A device's own words that it gave up fetching a file (failed, timed out, unreachable).
 _GAVE_UP = re.compile(r"fail|timed?\s*out|timeout|unreachable|no response", re.IGNORECASE)
+# Its words that it began fetching a file (e.g. "% Loading /x from TFTP server <this PC>",
+# bench 2026-12-03, D-148).
+_STARTED = re.compile(r"\b(loading|download|downloading|fetching|transferring)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -262,8 +265,10 @@ class SshCliDriver(DeviceDriver):
         printed = " ".join(redact_text(reply).split())
         device = who[:1].lower() + who[1:]
         # Its own words say it tried and gave up (e.g. "Download of /x from <this PC> failed:
-        # Operation timed out", bench 2026-12-02): the request left it and did not arrive (D-147).
-        tried = server_ip in printed and bool(_GAVE_UP.search(printed))
+        # Operation timed out", bench 2026-12-02) or that it started ("% Loading /x from TFTP
+        # server <this PC>", 2026-12-03): the request left it and did not arrive (D-147, D-148).
+        gave_up = bool(_GAVE_UP.search(printed))
+        tried = server_ip in printed and (gave_up or bool(_STARTED.search(printed)))
         parts = [f"UNDM's file server got no request for {what} from {device} "
                  f"({detail or 'it returned to its prompt'}). It was told to fetch "
                  f"tftp://{server_ip}/{name}; UNDM serves it only to {client}."]
@@ -272,7 +277,8 @@ class SshCliDriver(DeviceDriver):
                          "something between them changes the device's address (for example "
                          "the BFW translating it). Run the plan at its bench address.")
         elif tried:
-            parts.append(f"{who} tried to fetch it, but its request did not reach this PC: "
+            began = "tried to fetch it" if gave_up else f"started fetching it from {server_ip}"
+            parts.append(f"{who} {began}, but its request did not reach this PC: "
                          "something on the way drops it, this PC's firewall (inbound UDP 69) "
                          "or, through the BFW, a missing policy that lets the device reach "
                          f"{server_ip}.")

@@ -212,6 +212,29 @@ def test_a_refused_file_does_not_restart_the_switch(api):
     assert "refused it" in events and "Invalid file content" in events
 
 
+def test_a_file_asked_for_after_the_quiet_time_is_still_loaded(api, monkeypatch):
+    # D-148: the first request gets first_request_wait, not the 20 s quiet time of a command.
+    client, pid, did, sw, refs, hub = api
+    monkeypatch.setattr(BlackBoxLig1014aSsh, "first_request_wait", 4.0)
+    sw.copy_mode, sw.copy_delay = "late", 1.2  # command_quiet is 0.5 here
+    out, events = _load(client, pid, did, refs)
+    assert out["state"] == "succeeded", events
+    assert sw.fetched and sw.restarts == 1
+
+
+def test_a_switch_that_starts_loading_and_never_asks_is_named(api, monkeypatch):
+    client, pid, did, sw, refs, hub = api
+    monkeypatch.setattr(BlackBoxLig1014aSsh, "first_request_wait", 1.0)
+    sw.copy_mode = "loading_silent"  # the bench's words, 2026-12-03
+    out, events = _load(client, pid, did, refs)
+    assert out["state"] == "failed", events  # nothing changed: no rollback (D-147)
+    message = out["targets"][0]["message"]
+    assert "got no request for the file from the switch" in message
+    assert "The switch started fetching it from 127.0.0.1, but its request did not reach " \
+           "this PC" in message
+    assert ".." not in message and sw.restarts == 0 and not sw.fetched
+
+
 def test_a_switch_that_does_not_restart_is_reported(api):
     client, pid, did, sw, refs, hub = api
     sw.reload_ignored = True
