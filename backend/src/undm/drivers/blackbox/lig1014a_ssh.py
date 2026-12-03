@@ -689,8 +689,9 @@ def _web_notes(answer: WebAnswer) -> list[str]:
 
 
 _RELOADING = r"Cold reload in progress"
-# Words in the web page's answer to an upload that mean it was not taken. Its answer text is
-# not yet seen on the bench (Q-72); UNDM relies on its own checks after the restart.
+# Words in the web page's answer to an upload that mean it was not taken. To a configuration
+# upload it answered "Upload successfully completed." (bench, v121, Q-72); its other answers are
+# not yet seen. UNDM relies on its own checks after the restart.
 _WEB_COMPLAINT = re.compile(r"\b(error|fail(ed|ure)?|invalid|not allowed|denied)\b", re.I)
 # 'vlan 168,222,1001,1006' (file) may be shown in another form, e.g. with VLAN 1 or as a
 # range (bench, 2026-11-24: the line was not shown as written): compared as sets of VLANs.

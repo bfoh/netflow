@@ -44,6 +44,17 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## Seen with v121 (14:05 UTC): the Black Box's configuration load through its web page works
+The switch listed its files and took the file ("Upload successfully completed."). It restarted
+with `reload cold`, and the check found its name and 190 of the file's 192 lines.
+
+The two lines not shown are `ip http secure-server` and `ip http secure-redirect` (Q-73). To
+check that they are on:
+- open the switch's web page with `https://` and its address: if it opens, HTTPS is on;
+- open it with `http://`: if the browser ends up on `https://`, the redirect is on.
+
+Please send what you see.
+
 ## What is new in v121: the Black Box's session cookies read in full (D-155)
 1. Run the updater; restart the backend (no database change).
 2. Run the Black Box's **Load a new configuration…** at its network address again. v120 did not

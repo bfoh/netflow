@@ -2956,3 +2956,14 @@ contains `https://`.
 - Any other form is still not made, and is named in the message. UNDM does not guess and does
   not run the page's script.
 - Everything from D-153 and D-154 stays.
+
+**Bench (v121, 14:05 UTC): it works.**
+- The switch listed its files and took the configuration upload. Its answer was "Upload
+  successfully completed."
+- It restarted with `reload cold` and answered again after about 30 s, with the same serial
+  number.
+- It runs the file's name, and 190 of the file's 192 lines appear in `show running-config`.
+- The two not shown, `ip http secure-server` and `ip http secure-redirect`, are warnings
+  (Q-73).
+- This is the first configuration load at a network address through the switch's web page. The
+  driver stays experimental. The firmware path through the web page is not yet run on the bench.
