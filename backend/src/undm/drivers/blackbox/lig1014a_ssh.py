@@ -414,7 +414,7 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         except WebError as e:
             return self._web_failed(op, "the image", e, client)
         self.web_seen_pin = client.seen
-        notes = [f"switch (web page): {answer.text[:300]}"] if answer.text else []
+        notes = _web_notes(answer)
         diagnostics: dict[str, object] = {"device_output": answer.text, "web": True}
         if _WEB_COMPLAINT.search(answer.text):
             return OperationResult.failed(
@@ -631,7 +631,7 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         except WebError as e:
             return self._web_failed(op, "the file", e, client)
         self.web_seen_pin = client.seen
-        notes = [f"switch (web page): {answer.text[:300]}"] if answer.text else []
+        notes = _web_notes(answer)
         if _WEB_COMPLAINT.search(answer.text):
             return OperationResult.failed(
                 op, f"The switch's web page answered: \"{answer.text[:200]}\". It was not "
@@ -675,6 +675,17 @@ class BlackBoxLig1014aSsh(SshCliDriver):
             f"restarted with the file: name {have or '(none)'}; {shown} of {len(expected)} "
             "lines of the file appear in 'show running-config'")
         return result
+
+
+def _web_notes(answer: WebAnswer) -> list[str]:
+    """What the web page answered, for the plan's events: its words, the redirects followed on
+    the switch and the names of the cookies it set (D-151)."""
+    notes = [f"switch (web page): {answer.text[:300]}"] if answer.text else []
+    if answer.hops:
+        notes.append(f"web page redirected: {'; '.join(answer.hops)}")
+    if answer.cookies:
+        notes.append(f"web page set cookies: {', '.join(answer.cookies)}")
+    return notes
 
 
 _RELOADING = r"Cold reload in progress"

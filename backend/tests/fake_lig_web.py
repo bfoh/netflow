@@ -47,6 +47,7 @@ class Received:
     authorized: bool
     fields: dict[str, bytes] = field(default_factory=dict)
     filenames: dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -62,6 +63,13 @@ class FakeLigWeb:
                             "firmware image is being transferred to flash.</p></body></html>")
     received: list[Received] = field(default_factory=list)
     fingerprint: str = ""
+    # Behaviours for D-151 (SYNTHETIC; what the bench switch does is not fully known):
+    require_ims: bool = False  # a GET without "If-Modified-Since: 0" is sent 302 → /
+    list_redirect: str | None = None  # the file list is sent 302 there; that path sets a
+    #                                   cookie and answers the list only with that cookie
+    elsewhere: str | None = None  # the file list is sent 302 to this absolute URL
+    x_readonly: str | None = None  # sent as X-ReadOnly on every GET answer
+    post_redirect: str | None = None  # the configuration upload is answered 303 there
     _server: http.server.ThreadingHTTPServer | None = None
 
     def start(self) -> int:
@@ -76,11 +84,14 @@ class FakeLigWeb:
                 token = base64.b64encode(f"{web.username}:{web.password}".encode()).decode()
                 return self.headers.get("Authorization") == f"Basic {token}"
 
-            def _send(self, status: int, body: str, ctype: str = "text/html") -> None:
+            def _send(self, status: int, body: str, ctype: str = "text/html",
+                      extra: dict[str, str] | None = None) -> None:
                 data = body.encode("iso-8859-1")
                 self.send_response(status)
                 if status == 401:
                     self.send_header("WWW-Authenticate", 'Basic realm="switch"')
+                for name, value in (extra or {}).items():
+                    self.send_header(name, value)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -88,17 +99,35 @@ class FakeLigWeb:
 
             def do_GET(self) -> None:  # noqa: N802
                 ok = self._authorized()
-                web.received.append(Received("GET", self.path, ok))
+                web.received.append(Received("GET", self.path, ok, headers={
+                    k: v for k, v in self.headers.items() if k != "Authorization"}))
                 if not ok:
                     return self._send(401, "Unauthorized")
+                redirect = ("<html><body><h1>302 Found</h1>Redirect Please continue here."
+                            "</body></html>")
+                ro = {"X-ReadOnly": web.x_readonly} if web.x_readonly else {}
+                if web.require_ims and self.headers.get("If-Modified-Since") != "0":
+                    return self._send(302, redirect, extra={"Location": "/"})
                 if self.path == "/config/icfg_conf_get_file_list?op=upload":
-                    return self._send(200, web.file_list, "text/plain")
-                return self._send(200, "<html><body></body></html>")
+                    if web.elsewhere:
+                        return self._send(302, redirect, extra={"Location": web.elsewhere})
+                    if web.list_redirect:
+                        return self._send(302, redirect, extra={"Location": web.list_redirect})
+                    return self._send(200, web.file_list, "text/plain", ro)
+                if web.list_redirect and self.path == web.list_redirect:
+                    if "seid=abc123" in (self.headers.get("Cookie") or ""):
+                        return self._send(200, web.file_list, "text/plain", ro)
+                    return self._send(302, redirect, extra={
+                        "Location": web.list_redirect, "Set-Cookie": "seid=abc123; Path=/"})
+                if web.post_redirect and self.path == web.post_redirect:
+                    return self._send(200, web.config_answer, extra=ro)
+                return self._send(200, "<html><body></body></html>", extra=ro)
 
             def do_POST(self) -> None:  # noqa: N802
                 ok = self._authorized()
                 body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-                rec = Received("POST", self.path, ok)
+                rec = Received("POST", self.path, ok, headers={
+                    k: v for k, v in self.headers.items() if k != "Authorization"})
                 message = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
                     f"Content-Type: {self.headers.get('Content-Type')}\r\n\r\n".encode() + body)
                 for part in message.iter_parts():
@@ -114,6 +143,8 @@ class FakeLigWeb:
                     return self._send(200, web.firmware_answer)
                 if self.path == "/config/icfg_conf_upload":
                     web.switch.startup = rec.fields.get("source_file", b"").decode()  # type: ignore[attr-defined]
+                    if web.post_redirect:
+                        return self._send(303, "See other", extra={"Location": web.post_redirect})
                     return self._send(200, web.config_answer)
                 return self._send(404, "Not found")
 

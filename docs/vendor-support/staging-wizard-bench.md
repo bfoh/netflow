@@ -44,6 +44,16 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v117: the Black Box web page asked as its own pages ask it (D-151)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. Run the Black Box's **Load a new configuration…** at its network address again. The first
+   try (v116) stopped at the switch's file list with a redirect (302); nothing was changed.
+   UNDM now asks as the switch's own page does and follows a redirect on the switch.
+3. If it still stops there, the message now says where the switch sent it ("302 → /…"):
+   please send it. It stops before anything is uploaded.
+4. If it gets past the file list, the switch is restarted (`reload cold`): run it where that is
+   allowed, and send the plan's events.
+
 ## What is new in v116: the Black Box through its web page at its network address (D-150)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. At its **network address** (Where it runs: Network address first), a Black Box plan now

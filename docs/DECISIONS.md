@@ -2803,3 +2803,35 @@ address, TFTP at the bench address; Force Cool Restart unticked).**
 - **The login:** sent only over that checked connection; never in a message, event, log or the
   audit.
 - Not yet run by UNDM on hardware.
+
+### D-151 The Black Box web page is asked as its own pages ask it (2026-12-03, v117)
+
+**Bench (v116, 11:29 UTC):** the first UNDM upload through the switch's web page (a configuration
+load at its network address) stopped at its first step, and nothing was changed. The file list
+`GET /config/icfg_conf_get_file_list?op=upload` was answered **302 Found** ("Redirect … Please
+continue here"), not `OK*…`. UNDM had not recorded where it was sent, and had not followed it.
+
+**What the pages' helper shows** (`lib/ajax.js`, `loadXMLDoc`, pasted by the person):
+- every page request is a GET with `If-Modified-Since: 0`;
+- the browser follows redirects by itself;
+- the answer header `X-ReadOnly`: `"null"` sends the page to `insuf_priv_lvl.htm`, `"true"`
+  makes it read only;
+- `configURLRemap` would remap the address, but it is not defined in `lib/config.js` (the
+  person searched it).
+
+**Decision.** UNDM's requests now carry what a browser on those pages sends:
+- **`If-Modified-Since: 0`** on every GET.
+- **Redirects are followed:**
+  - only on this switch, over HTTPS (same address and port), at most 3; anything else is
+    refused, and the login is not sent there;
+  - after the upload POST, a 302/303 becomes one GET to its target, whose words are the
+    switch's answer;
+  - a 307/308 is not posted again.
+- **Cookies** the switch sets are kept for the job and sent back. Their values are never shown,
+  only their names in the plan's notes.
+- **`X-ReadOnly`** `"null"` or `"true"` → refused before any upload ("too few rights", "may
+  only read").
+- **Failures** name the status, every redirect followed and the first words of the answer.
+
+Whether this is what the switch wanted is known only from the next bench run. A retry is safe:
+it stops at the file list if the switch still redirects, before anything is uploaded.

@@ -119,6 +119,63 @@ def test_the_login_header_is_basic_and_never_in_a_message(web):
     assert r.ok and token not in repr(r)
 
 
+# -- as its pages send it (D-151) -------------------------------------------------------------
+def test_gets_carry_if_modified_since_as_its_pages_ajax_does(web):
+    d, sw, page, img = web
+    page.require_ims = True  # without it: 302 → / (synthetic)
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    gets = [x for x in page.received if x.method == "GET"]
+    assert gets and all(x.headers.get("If-Modified-Since") == "0" for x in gets)
+    post = [x for x in page.received if x.method == "POST"][0]
+    assert "If-Modified-Since" not in post.headers
+
+
+def test_a_redirect_on_the_switch_is_followed_and_its_cookie_sent_back(web):
+    d, sw, page, img = web
+    page.list_redirect = "/config/icfg_conf_get_file_list_x?op=upload"
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    paths = [(x.method, x.path) for x in page.received]
+    assert paths[:3] == [("GET", "/config/icfg_conf_get_file_list?op=upload"),
+                         ("GET", page.list_redirect), ("GET", page.list_redirect)]
+    assert "seid=abc123" in page.received[2].headers.get("Cookie", "")
+    assert "seid=abc123" in page.received[-1].headers.get("Cookie", "")  # the upload too
+    assert "abc123" not in repr(r)  # the cookie's value is never shown
+
+
+def test_a_redirect_away_from_the_switch_is_not_followed(web):
+    d, sw, page, img = web
+    page.elsewhere = "https://198.51.100.200/config/x"
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert not r.ok and r.diagnostics["unchanged"] is True
+    assert "302 → https://198.51.100.200/config/x" in r.message
+    assert "does not follow it or send the login there" in r.message
+    assert len(page.received) == 1 and sw.startup is None
+
+
+def test_a_read_only_login_is_refused_before_any_upload(web):
+    d, sw, page, img = web
+    for value, words in (("true", "may only read"), ("null", "too few rights")):
+        page.x_readonly = value
+        page.received.clear()
+        r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+        assert not r.ok and words in r.message and r.diagnostics["unchanged"] is True
+        assert not any(x.method == "POST" for x in page.received) and sw.startup is None
+
+
+def test_a_303_after_the_upload_is_followed_and_its_words_are_the_answer(web):
+    d, sw, page, img = web
+    page.post_redirect = "/icfg_conf_upload_done.htm"
+    page.config_answer = "<html><body><p>Upload of startup-config done</p></body></html>"
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    assert ("GET", page.post_redirect) in [(x.method, x.path) for x in page.received]
+    notes = " | ".join(r.data["notes"])
+    assert "switch (web page): Upload of startup-config done" in notes
+    assert "web page redirected: 303 → /icfg_conf_upload_done.htm" in notes
+
+
 # -- a plan at the network address (service, D-150) ------------------------------------------
 def test_a_plan_at_the_network_address_uses_the_web_page_and_keeps_its_certificate(
         monkeypatch, tmp_path):
