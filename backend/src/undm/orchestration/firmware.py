@@ -30,6 +30,7 @@ from undm.orchestration.deployment import (
     DeploymentOrchestrator,
     DeploymentTarget,
     EventSink,
+    Explain,
     TargetState,
 )
 
@@ -40,11 +41,11 @@ MAX_WINDOW_HOURS = 24
 class FirmwareOrchestrator(DeploymentOrchestrator):
     def __init__(self, sink: EventSink | None = None, *, reboot_wait_attempts: int = 30,
                  reboot_wait_delay_s: float = 20.0,
-                 require_separate_approver: bool = True) -> None:
+                 require_separate_approver: bool = True, explain: Explain | None = None) -> None:
         # A second approver is the default; a bench policy may relax it explicitly.
         super().__init__(sink, require_separate_approver=require_separate_approver,
                          restart_wait_attempts=reboot_wait_attempts,
-                         restart_wait_delay_s=reboot_wait_delay_s)
+                         restart_wait_delay_s=reboot_wait_delay_s, explain=explain)
 
     # -- validate + preview -----------------------------------------------------------
     def _validate(self, dep: Deployment) -> bool:
@@ -344,6 +345,7 @@ class FirmwareOrchestrator(DeploymentOrchestrator):
                     t.not_fetched = True
                     if t.via == "network":
                         self._emit(dep, "deploy", "warning", NETWORK_FETCH_HINT, t)
+                        self._explain_fetch(dep, t)
                 for rest in dep.targets[idx + 1:]:
                     rest.state = TargetState.SKIPPED
                     self._emit(dep, "deploy", "skipped", "not attempted after failure", rest)

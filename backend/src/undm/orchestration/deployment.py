@@ -194,12 +194,22 @@ class ApprovalRequiredError(PermissionError):
 EventSink = Callable[[Deployment, DeploymentEvent], None]
 
 
+#: Said before the checks of a file request that did not arrive (D-149).
+CHECKING_WHY = ("checking why: this PC's firewall and the BFW's files (read only; this PC's "
+                "firewall can take up to a minute)")
+#: (status, message) lines explaining why a device's file request did not arrive (D-147).
+Explain = Callable[["DeploymentTarget"], list[tuple[str, str]]]
+
+
 class DeploymentOrchestrator:
     def __init__(
         self, sink: EventSink | None = None, *, require_separate_approver: bool = False,
         restart_wait_attempts: int = 30, restart_wait_delay_s: float = 20.0,
+        explain: Explain | None = None,
     ) -> None:
         self._sink = sink
+        # Given by the service: reads this PC and the BFW's files, offline (D-147, D-149).
+        self._explain = explain
         self.require_separate_approver = require_separate_approver
         # A device that restarts by itself (e.g. after a full restore) is polled this often.
         self.restart_wait_attempts = restart_wait_attempts
@@ -208,6 +218,19 @@ class DeploymentOrchestrator:
     def _check_stop(self, dep: Deployment) -> None:
         if dep.stop.is_set():
             raise StopRequested
+
+    def _explain_fetch(self, dep: Deployment, t: DeploymentTarget) -> None:
+        """Why the device's request for its file did not arrive, while the plan still runs, so
+        the lines come before its final state and the page still refreshes (D-149)."""
+        if self._explain is None:
+            return
+        self._emit(dep, "deploy", "ok", CHECKING_WHY, t)
+        try:
+            lines = self._explain(t)
+        except Exception as e:  # noqa: BLE001 - a check that fails is said, not raised
+            lines = [("warning", f"UNDM could not check why: {type(e).__name__}: {e}")]
+        for status, message in lines:
+            self._emit(dep, "deploy", status, message, t)
 
     def _wait_until_available(self, dep: Deployment, t: DeploymentTarget) -> OperationResult:
         if not t.driver.info.simulated:
@@ -670,6 +693,7 @@ class DeploymentOrchestrator:
                     t.not_fetched = True
                     if t.via == "network":
                         self._emit(dep, "deploy", "warning", NETWORK_FETCH_HINT, t)
+                        self._explain_fetch(dep, t)
                 if result.diagnostics.get("unchanged"):
                     # The device did not take the file: nothing to put back (D-147), and a
                     # rollback would need the transfer that just failed.

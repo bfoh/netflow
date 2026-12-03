@@ -44,6 +44,28 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v115: the checks appear before the plan says Failed (D-149)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. A load at a network address whose file request does not arrive now shows "checking why: …"
+   (up to a minute while UNDM reads this PC's firewall), then "Checked this PC: …", "Checked the
+   BFW's files: …" and perhaps "Checked both: …", on the device's row, before **Failed**.
+3. Please send those lines. In v114 they were added after the page stopped refreshing: reload a
+   v114 plan's page to see them at the end of its log.
+4. **Record one upload through the Black Box's web page** (Q-72), so UNDM can do it itself in a
+   plan. In Chrome or Edge, on the switch's web page:
+   1. Press F12 → **Network** tab → tick **Preserve log** → click the round **Clear** button.
+   2. Log in (if the page asks), then upload the firmware as you did (Maintenance → Firmware
+      upgrade or where it is). Wait until the page shows the result. If the page offers a
+      configuration upload, do that too, on a unit where a reload is allowed.
+   3. In the Network list, click each request that sent something (method **POST**, or the one
+      with the file): take screenshots of its **Headers** (General + Request Headers) and
+      **Payload** tabs. Also one of the requests the page repeats while "Firmware update in
+      progress" is shown.
+   4. **Before sending**, black out the values of `Cookie`, `Authorization` and any password
+      field, and the switch's addresses. The names of the fields must stay readable.
+   UNDM uses only the names, the order and the answers. It does not guess anything the
+   recording does not show.
+
 ## What is new in v114: file loads wait longer, the checks on the device's row (D-148)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. A Black Box file load now waits up to 60 s for the switch's request (it stopped after 20 s

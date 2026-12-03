@@ -563,6 +563,12 @@ def test_a_plan_whose_device_never_asked_for_its_file_says_what_was_checked(env,
     assert any(m.startswith("Checked this PC: Simulated device") for m in messages)
     assert any(m.startswith("Checked the BFW's files: In abc-fw's file") and "no policy lets "
                "port3 → port1" in m for m in messages), messages
+    # D-149: checked during the run, before its final state (the page still refreshes then).
+    checking = next(i for i, m in enumerate(messages) if m.startswith("checking why:"))
+    checked = [i for i, m in enumerate(messages) if m.startswith("Checked ")]
+    failed = next(i for i, m in enumerate(messages) if m.startswith("failed:")
+                  or "the device did not take the file" in m)
+    assert checking < min(checked) and max(checked) < failed, messages
     # At the bench address nothing is checked: this PC and the device are on one cable.
     bench = c.post(f"/api/projects/{pid}/deployments", json={
         "device_ids": [sw], "apply_mode": "replace", "config_versions": {sw: v["id"]},
@@ -611,3 +617,42 @@ def test_a_check_that_finds_the_cause_adds_no_summary():
                                 "New-NetFirewallRule -DisplayName \"x\"")
     lines = event_lines({**found, "summary": "Neither check shows what drops the request."})
     assert lines[-1] == ("warning", "Checked both: Neither check shows what drops the request.")
+
+
+def test_an_explanation_that_fails_is_said_and_the_plan_still_fails():
+    # D-149: the orchestrator asks the service's check only for a device at its network address
+    # that never asked for its file; a check that raises is one warning line.
+    from undm.domain.lifecycle import DeploymentState as S
+    from undm.domain.operations import DeviceOperation
+    from undm.drivers.base import ApplyMode, DeviceTarget, OperationResult
+    from undm.drivers.mock.drivers import MockArubaOSSwitchDriver
+    from undm.orchestration.deployment import Deployment, DeploymentOrchestrator, DeploymentTarget
+
+    class NeverAsks(MockArubaOSSwitchDriver):
+        def apply_configuration(self, config, mode):
+            return OperationResult.failed(
+                DeviceOperation.APPLY_CONFIGURATION, "no request", {
+                    "device_output": "", "unchanged": True, "fetch_from": PC_AT_PORT1})
+
+    asked: list[str] = []
+
+    def explain(t):
+        asked.append(t.device_id)
+        raise RuntimeError("the firewall could not be read")
+
+    def run(via):
+        driver = NeverAsks(DeviceTarget("sw", NET_SW if via == "network" else BENCH_SW, None))
+        target = DeploymentTarget("sw", "abc-sw-a", driver, TEAM_FILE, via=via)
+        dep = Deployment("d1", [target], created_by="alice", apply_mode=ApplyMode.REPLACE)
+        o = DeploymentOrchestrator(explain=explain)
+        assert o.prepare(dep), [e.message for e in dep.events]
+        o.approve(dep, "bob")
+        return o.execute(dep), [e.message for e in dep.events]
+
+    state, messages = run("network")
+    assert state is S.FAILED and asked == ["sw"], messages
+    assert "UNDM could not check why: RuntimeError: the firewall could not be read" in messages
+    asked.clear()
+    state, _ = run("bench")
+    assert state is S.FAILED and asked == []
+

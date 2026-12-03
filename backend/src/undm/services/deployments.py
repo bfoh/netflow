@@ -234,7 +234,8 @@ class DeploymentService:
             attempts, delay = self.firmware_reboot_wait
             return FirmwareOrchestrator(
                 sink=sink, reboot_wait_attempts=attempts, reboot_wait_delay_s=delay,
-                require_separate_approver=self.firmware_separate_approver)
+                require_separate_approver=self.firmware_separate_approver,
+                explain=self._check_lines)
         attempts, delay = self.firmware_reboot_wait
         cls = {"first_login": FirstLoginOrchestrator,
                "free_address": FreeAddressOrchestrator,
@@ -243,7 +244,16 @@ class DeploymentService:
         return cls(
             sink=sink, require_separate_approver=self.require_separate_approver,
             restart_wait_attempts=attempts, restart_wait_delay_s=delay,
+            explain=self._check_lines,
         )
+
+    def _check_lines(self, t: DeploymentTarget) -> list[tuple[str, str]]:
+        """What this PC's firewall and the BFW's files say about a device's file request that
+        did not arrive (D-147); read only. Called by the orchestrator during the run (D-149)."""
+        device = self.s.get(Device, t.device_id)
+        if device is None:
+            return []
+        return transfer_check.event_lines(transfer_check.check(self.s, device, self.registry))
 
     def _to_domain(self, rec: DeploymentRecord) -> Deployment:
         targets = []
@@ -1171,29 +1181,6 @@ class DeploymentService:
             self._unlock_devices(rec)
             audit.record(self.s, actor, "deployment.execute", "deployment", rec.id, rec.state,
                          {"dry_run": rec.dry_run})
-            self.s.commit()
-            self._explain_not_fetched(rec, dep)
-
-    def _explain_not_fetched(self, rec: DeploymentRecord, dep: Deployment) -> None:
-        """A device at its network address that never asked for its file: what this PC's
-        firewall and the BFW's files say about its request, as events (D-147). Read only;
-        after the devices are released."""
-        for t in dep.targets:
-            if not (t.not_fetched and t.via == "network"):
-                continue
-            device = self.s.get(Device, t.device_id)
-            if device is None:
-                continue
-            try:
-                lines = transfer_check.event_lines(
-                    transfer_check.check(self.s, device, self.registry))
-            except Exception as e:  # noqa: BLE001 - a check that fails is said, not raised
-                lines = [("warning", "UNDM could not check the way of the file request: "
-                                     f"{type(e).__name__}: {e}")]
-            for status, message in lines:
-                rec.events.append(DeploymentEventRecord(
-                    seq=len(rec.events), timestamp=datetime.now(UTC), device_id=t.device_id,
-                    stage="deploy", status=status, message=message))
             self.s.commit()
 
     # -- plans that need attention (D-088) ---------------------------------------------

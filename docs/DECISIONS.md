@@ -2732,3 +2732,21 @@ both checks of D-147 as "open or cannot tell".
 - Loads on a live site run with Where it runs: Bench address only until the team or IT opens the
   path through the BFW (a policy from the device's network to this PC for TFTP, UDP 69, and a
   firewall rule on this PC). Not yet run on the bench.
+
+### D-149 The checks of a file request that did not arrive run before the plan ends (2026-12-03, v115)
+
+**Bench (v114, 08:15 UTC):** the Tetra switch's file load at its network address failed as
+expected ("The switch tried to fetch it … % TFTP load error: Operation timed out"), but the pasted
+event log had no "Checked this PC" or "Checked the BFW's files" lines.
+
+**Cause (code):** the checks ran after the plan had ended (`DeploymentService` after its final
+commit). Reading this PC's firewall can take up to a minute, and the plan page refreshes only
+while a plan runs, so the lines were added after the page stopped refreshing, at the end of the
+log, after "failed".
+
+**Decision.** The orchestrator takes an `explain` callback from the service (no service import in
+the orchestration layer). In both failure branches, for a device at its network address whose
+file request did not arrive, it says "checking why: …" and records the check lines **during the
+run**, before the plan's final state: the page keeps refreshing and shows them as the latest step
+and on the device's row. A check that raises is one warning line; the plan still ends Failed. The
+step after the run is removed.
