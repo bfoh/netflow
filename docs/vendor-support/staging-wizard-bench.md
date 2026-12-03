@@ -51,20 +51,27 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    BFW's files: …" and perhaps "Checked both: …", on the device's row, before **Failed**.
 3. Please send those lines. In v114 they were added after the page stopped refreshing: reload a
    v114 plan's page to see them at the end of its log.
-4. **Record one upload through the Black Box's web page** (Q-72), so UNDM can do it itself in a
-   plan. In Chrome or Edge, on the switch's web page:
-   1. Press F12 → **Network** tab → tick **Preserve log** → click the round **Clear** button.
-   2. Log in (if the page asks), then upload the firmware as you did (Maintenance → Firmware
-      upgrade or where it is). Wait until the page shows the result. If the page offers a
-      configuration upload, do that too, on a unit where a reload is allowed.
-   3. In the Network list, click each request that sent something (method **POST**, or the one
-      with the file): take screenshots of its **Headers** (General + Request Headers) and
-      **Payload** tabs. Also one of the requests the page repeats while "Firmware update in
-      progress" is shown.
-   4. **Before sending**, black out the values of `Cookie`, `Authorization` and any password
-      field, and the switch's addresses. The names of the fields must stay readable.
-   UNDM uses only the names, the order and the answers. It does not guess anything the
-   recording does not show.
+4. **Record how the Black Box's web page uploads** (Q-72), so UNDM can do it itself in a plan.
+   UNDM uses only what the recording shows; it guesses nothing. Black out the values of
+   `Authorization`, `Cookie`, any password and the switch's addresses before sending; keep the
+   names readable.
+
+   **A. Without uploading (no restart):**
+   1. On any page of the switch: F12 → **Network** → tick **Keep log** (older versions: Preserve
+      log) → reload the page (F5).
+   2. Click the first request (the page itself, or `top.css`) → **Headers** → screenshot
+      **Request Headers**: black out the value after `Authorization:` or `Cookie:`, keep the
+      word. This shows how the login is carried.
+   3. Open the firmware upgrade page in the switch's menu; right-click its **Choose file**
+      button → **Inspect**.
+   4. In **Elements**, screenshot the surrounding `<form …>` with its `action`, `method`,
+      `enctype` and every `<input …>` (names), up to `</form>`.
+   5. If the switch has a configuration upload page, do the same there.
+
+   **B. With an upload** (only where a restart is allowed): tick **Keep log** and clear the list
+   *before* the upload; afterwards screenshot the **Headers** and **Payload** of the request
+   that carried the file, and of one request the page repeats while "Firmware update in
+   progress" is shown.
 
 ## What is new in v114: file loads wait longer, the checks on the device's row (D-148)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
