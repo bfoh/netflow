@@ -146,7 +146,11 @@ library; intent beyond the first slice; project export/import; persistent job ru
   (14:34) showed the switch tried and its request was dropped on the way; v113 checks this PC's
   firewall and the BFW's files for it (D-147), not yet run on the bench. A file load
   (2026-12-03) showed the same: "% Loading …", nothing arrived; both checks open or cannot tell
-  (D-148).
+  (D-148). Since v116 the Black Box takes its files through its own web page at its network
+  address (D-150). 2026-12-03 11:26: a firmware plan at the network address found both banks on
+  v00.01.01 (filled by a person's web upload) and changed nothing, as intended. UNDM's web upload
+  is not yet run on hardware; the first run will be a configuration load, where a restart is
+  allowed.
 - A port switched off by "Make room" (D-107) stays off if the switch's configuration is saved
   before its power cycle (bench 2026-11-30); UNDM now warns where that can happen and gives the
   recovery (D-133).
