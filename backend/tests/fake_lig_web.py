@@ -44,11 +44,11 @@ def self_signed(directory: Path) -> tuple[Path, Path, str]:
 SESSION = ("seid=101; Path=/", "sesslid=202; Path=/")  # synthetic values
 # SYNTHETIC, written for these tests in the form the bench switch's start page uses (Q-72).
 SCRIPT = ("<script type=\"text/javascript\">\nif (!document.cookie.match(/seid=[^;]+/)) {\n"
-          "document.cookie = \"seid=\" + Math.floor(Math.random() * {N});\n}\n"
+          "document.cookie = \"seid=\" + Math.floor(Math.random() * {N} + 1);\n}\n"
           "if (!document.cookie.match(/sesslid=[^;]+/)) {\n"
           "var loc = String(window.parent.document.location);\n"
           "if (loc.indexOf(\"https://\") != -1) {\n"
-          "document.cookie = \"sesslid=\" + Math.floor(Math.random() * {N});\n}\n}\n</script>")
+          "document.cookie = \"sesslid=\" + Math.floor(Math.random() * {N} + 1);\n}\n}\n</script>")
 
 
 @dataclass

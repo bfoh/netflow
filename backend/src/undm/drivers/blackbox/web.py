@@ -19,9 +19,10 @@ on the bench (2026-12-03, REFERENCE_ANALYSIS Q-72):
   ``seid`` and ``sesslid`` (its request headers for the file list, bench 2026-12-03 13:13; the
   values were not recorded). Without them the switch sends a request for data to its start
   page (``302 → /``, D-153). The switch never sends them: its start page's own script makes
-  them in the browser, each a random whole number (``Math.floor(Math.random() * N)``), ``seid``
-  always and ``sesslid`` when the page's address is ``https://`` (bench, 2026-12-03, Q-72). UNDM
-  makes them the same way, reading N from the start page each time (D-154).
+  them in the browser, each a random whole number from 1 to 1000000000
+  (``Math.floor(Math.random() * 1000000000 + 1)``), ``seid`` always and ``sesslid`` when the
+  page's address is ``https://`` (bench, 2026-12-03, Q-72). UNDM makes them the same way,
+  reading the numbers from the start page each time (D-154, D-155).
 - Configuration (``icfg_conf_upload.htm``, "Upload Configuration"): the page first asks
   ``GET /config/icfg_conf_get_file_list?op=upload``, answered ``OK*<file>*<file>*…*`` (names
   escaped), ``ERR_LOCK`` (another I/O operation is in progress) or ``ERR``; its form posts
@@ -81,21 +82,25 @@ START_FRAMES = ("/top.htm", "/navbar.htm", "/main.htm")
 BROWSER_COOKIES = ("seid", "sesslid")
 
 
-# The start page's script: document.cookie = "<name>=" + Math.floor(Math.random() * <N>) (Q-72).
+# The start page's script (bench, 2026-12-03, Q-72):
+#   document.cookie = "<name>=" + Math.floor(Math.random() * <A> + <B>);   (A 1000000000, B 1)
+# B is optional here; any other form is not read.
 _MADE = re.compile(r"""document\.cookie\s*=\s*["']([A-Za-z0-9_]+)=["']\s*\+\s*Math\.floor\(\s*"""
-                   r"""Math\.random\(\)\s*\*\s*([0-9]+(?:\.[0-9]*)?(?:[eE]\+?[0-9]+)?)\s*\)""")
+                   r"""Math\.random\(\)\s*\*\s*([0-9]+(?:\.[0-9]*)?(?:[eE]\+?[0-9]+)?)"""
+                   r"""(?:\s*\+\s*([0-9]+))?\s*\)""")
 _ANY_MADE = re.compile(r"""document\.cookie\s*=\s*["']([A-Za-z0-9_]+)=""")
 
 
-def script_cookies(html: str) -> tuple[dict[str, int], list[str]]:
-    """The cookies a page's script makes as random whole numbers, with their bound N (read
+def script_cookies(html: str) -> tuple[dict[str, tuple[int, int]], list[str]]:
+    """The cookies a page's script makes as random whole numbers, each with its (A, B): the
+    value is B + a whole number below A, as ``Math.floor(Math.random() * A + B)`` gives (read
     from the page), and the names of those it makes in any other way (UNDM does not make
     those)."""
-    made: dict[str, int] = {}
-    for name, number in _MADE.findall(html):
-        bound = int(float(number))
-        if 1 < bound <= 2**53:  # a whole number JavaScript's Math.random() can give
-            made.setdefault(name, bound)
+    made: dict[str, tuple[int, int]] = {}
+    for name, number, offset in _MADE.findall(html):
+        bound, start = int(float(number)), int(offset or 0)
+        if 1 < bound <= 2**53 and start <= 2**53:  # whole numbers JavaScript keeps exactly
+            made.setdefault(name, (bound, start))
     unread = sorted({n for n in _ANY_MADE.findall(html) if n not in made})
     return made, unread
 
@@ -325,9 +330,9 @@ class LigWebClient:
         certificate and the login are, on every connection."""
         self.request("GET", START_PAGE)
         made, self._unread = script_cookies(self._last_html)
-        for name, bound in made.items():
+        for name, (bound, start) in made.items():
             if name not in self._cookies:  # as its script: only when there is none yet
-                self._cookies[name] = str(secrets.randbelow(bound))
+                self._cookies[name] = str(start + secrets.randbelow(bound))
                 self._made.append(name)
         named = re.findall(r"(?is)<frame\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)",
                            self._last_html)

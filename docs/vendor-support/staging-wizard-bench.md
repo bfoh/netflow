@@ -44,6 +44,16 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v121: the Black Box's session cookies read in full (D-155)
+1. Run the updater; restart the backend (no database change).
+2. Run the Black Box's **Load a new configuration…** at its network address again. v120 did not
+   read the `+ 1` at the end of the page's cookie lines, so it made no cookie; UNDM now makes
+   both, as the page does.
+3. If it gets past the list, the switch is restarted (`reload cold`): run it where that is
+   allowed, and send the plan's events.
+4. If it stops at the list again, nothing is uploaded. Please send the message; it says which
+   cookies UNDM sent.
+
 ## What is new in v120: the Black Box's session cookies made as its page makes them (D-154)
 1. Run the updater; restart the backend (no database change).
 2. Run the Black Box's **Load a new configuration…** at its network address again. Your search

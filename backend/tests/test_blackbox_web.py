@@ -306,7 +306,7 @@ def test_the_cookies_its_start_page_script_makes_go_with_every_request(web):
     assert "Cookie" not in page.received[0].headers  # the start page is asked without
     lst, post = _session(page.received[-2]), _session(page.received[-1])
     assert set(lst) == {"seid", "sesslid"} and lst == post == page.session_seen
-    assert all(v.isdigit() and int(v) < 10**9 for v in lst.values())
+    assert all(v.isdigit() and 1 <= int(v) <= 10**9 for v in lst.values())
     assert "web page cookies: seid, sesslid" in r.data["notes"]
     for value in lst.values():
         assert f"={value}" not in repr(r) and f"={value}" not in str(r.data)
@@ -333,10 +333,13 @@ def test_without_its_script_cookies_the_switch_still_refuses_and_says_so(web):
 
 
 def test_its_script_cookies_are_read_from_the_page():
-    page = ('document.cookie = "seid=" + Math.floor(Math.random() * 1000000000);'
+    # the bench switch's form (+ 1), without the offset, an exponent, and a form not read
+    page = ('document.cookie = "seid=" + Math.floor(Math.random() * 1000000000 + 1);'
             "document.cookie='sesslid='+Math.floor( Math.random()*1e9 );"
+            'document.cookie = "uid=" + Math.floor(Math.random() * 1000000000 - 1);'
             'document.cookie = "lang=" + navigator.language;')
-    assert script_cookies(page) == ({"seid": 10**9, "sesslid": 10**9}, ["lang"])
+    assert script_cookies(page) == ({"seid": (10**9, 1), "sesslid": (10**9, 0)},
+                                    ["lang", "uid"])
     assert script_cookies("<html><frameset></frameset></html>") == ({}, [])
     assert script_cookies('document.cookie = "x=" + Math.floor(Math.random() * 1);')[0] == {}
 

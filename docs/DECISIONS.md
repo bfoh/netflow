@@ -2935,3 +2935,24 @@ The bound N was cut off in the screenshot. The browser's values had 9 digits.
 
 **To be seen on the bench:** whether the switch now answers the list. The file upload and the
 `reload cold` follow, as in D-150.
+
+### D-155 The Black Box's session cookies: the whole value as its start page writes it (2026-12-03, v121)
+
+**Bench (v120, 13:48 UTC):** UNDM found both cookie lines in the start page the switch sent it,
+but did not read their value. The message said "its start page makes the cookies seid, sesslid
+in a way UNDM does not read". The switch sent the list to its start page again, and nothing was
+changed.
+
+**The lines (pasted by the person):** each value is
+`Math.floor(Math.random() * 1000000000 + 1)`, a whole number from 1 to 1,000,000,000. v120
+read only `Math.floor(Math.random() * N)`, without the `+ 1`. The conditions are as seen
+before: `seid` when the browser holds none; `sesslid` when it holds none and the page's address
+contains `https://`.
+
+**Decision.**
+- UNDM reads `Math.floor(Math.random() * A + B)`, with `B` an optional whole number. It makes
+  `B + secrets.randbelow(A)`, the same range as the page.
+- A and B are read from the page at each run.
+- Any other form is still not made, and is named in the message. UNDM does not guess and does
+  not run the page's script.
+- Everything from D-153 and D-154 stays.
