@@ -2835,3 +2835,33 @@ continue here"), not `OK*…`. UNDM had not recorded where it was sent, and had 
 
 Whether this is what the switch wanted is known only from the next bench run. A retry is safe:
 it stops at the file list if the switch still redirects, before anything is uploaded.
+
+### D-152 The Black Box web page: the page first, as a browser names it, answers unpacked (2026-12-03, v118)
+
+**Bench (v117, 12:56 UTC):** the configuration load at the Tetra switch's network address
+stopped at the file list again, and nothing was changed. The switch answered the list request
+`302 → /` (its start page). v117 followed it, and the start page came back gzip-compressed;
+UNDM showed its bytes.
+
+**What a browser does that UNDM did not:**
+- it opens the page (`icfg_conf_upload.htm`, `upload.htm`) before its script asks the switch
+  for data;
+- it names that page in `Referer` (the bench screenshot showed referrer policy
+  `strict-origin-when-cross-origin`, which sends the full address to the same site), and adds
+  `Origin` to a form post;
+- it unpacks compressed answers: the switch compresses even unasked (`top.css`:
+  `Content-Encoding: gzip`).
+
+**Decision.**
+- Configuration: `GET /icfg_conf_upload.htm`, then the list, then the form post.
+- Firmware: `GET /upload.htm`, then `GET /config/firmware`, then the form post.
+- Each request of a page carries `Referer` to that page, `Accept` as a browser sends it for a
+  page or a script request, and `Accept-Encoding: gzip`. A form post adds `Origin`. UNDM does not
+  pretend to be a browser (no browser `User-Agent`).
+- Answers are unpacked when compressed. A message shows readable words only; never binary.
+- A data request that lands on the start page is said as such: "the switch sent UNDM to its
+  start page (302 → /, titled …) instead of …".
+
+Which of these the switch requires is still to be seen. The browser's own request headers for
+the list were asked for. A retry stops at the list, before anything is uploaded, if the switch
+still refuses.

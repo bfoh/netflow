@@ -9,6 +9,7 @@ import base64
 import datetime
 import email.parser
 import email.policy
+import gzip
 import hashlib
 import http.server
 import ssl
@@ -70,6 +71,12 @@ class FakeLigWeb:
     elsewhere: str | None = None  # the file list is sent 302 to this absolute URL
     x_readonly: str | None = None  # sent as X-ReadOnly on every GET answer
     post_redirect: str | None = None  # the configuration upload is answered 303 there
+    # D-152 (SYNTHETIC): every answer gzip-compressed (as the bench switch sends top.css);
+    # the list sent 302 → / unless its page was loaded first and named in Referer; or always.
+    gzip_all: bool = False
+    require_page: bool = False
+    list_to_root: bool = False
+    pages_loaded: set[str] = field(default_factory=set)
     _server: http.server.ThreadingHTTPServer | None = None
 
     def start(self) -> int:
@@ -87,7 +94,11 @@ class FakeLigWeb:
             def _send(self, status: int, body: str, ctype: str = "text/html",
                       extra: dict[str, str] | None = None) -> None:
                 data = body.encode("iso-8859-1")
+                if web.gzip_all:
+                    data = gzip.compress(data)
                 self.send_response(status)
+                if web.gzip_all:
+                    self.send_header("Content-Encoding", "gzip")
                 if status == 401:
                     self.send_header("WWW-Authenticate", 'Basic realm="switch"')
                 for name, value in (extra or {}).items():
@@ -107,6 +118,18 @@ class FakeLigWeb:
                             "</body></html>")
                 ro = {"X-ReadOnly": web.x_readonly} if web.x_readonly else {}
                 if web.require_ims and self.headers.get("If-Modified-Since") != "0":
+                    return self._send(302, redirect, extra={"Location": "/"})
+                if self.path == "/":
+                    return self._send(200, "<html><head><title>LIG1014A Industrial Managed "
+                                           "Ethernet Switch</title></head><frameset></frameset>"
+                                           "</html>")
+                if self.path.endswith(".htm"):
+                    web.pages_loaded.add(self.path)
+                if self.path == "/config/icfg_conf_get_file_list?op=upload" and (
+                        web.list_to_root or web.require_page and not (
+                            "/icfg_conf_upload.htm" in web.pages_loaded
+                            and (self.headers.get("Referer") or "").endswith(
+                                "/icfg_conf_upload.htm"))):
                     return self._send(302, redirect, extra={"Location": "/"})
                 if self.path == "/config/icfg_conf_get_file_list?op=upload":
                     if web.elsewhere:

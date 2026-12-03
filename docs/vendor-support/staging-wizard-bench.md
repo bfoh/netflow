@@ -44,6 +44,18 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v118: the Black Box web page opened first, as a browser does (D-152)
+1. Run the updater; restart the backend (no database change).
+2. Run the Black Box's **Load a new configuration…** at its network address again. v117 was
+   sent to the switch's start page (302 → /); UNDM now opens the Upload Configuration page
+   first and names it in each request, as your browser does.
+3. If it stops at the list again, nothing is uploaded; the message now says it in words.
+   Please send it, and the browser's **Request Headers** of the `icfg_conf_get_file_list`
+   line (F12 → Network → F5 → that line → Headers; black out the values of `Authorization`
+   and `Cookie`).
+4. If it gets past the list, the switch is restarted (`reload cold`): run it where that is
+   allowed, and send the plan's events.
+
 ## What is new in v117: the Black Box web page asked as its own pages ask it (D-151)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. Run the Black Box's **Load a new configuration…** at its network address again. The first

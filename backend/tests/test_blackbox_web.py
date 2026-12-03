@@ -53,7 +53,7 @@ def test_firmware_goes_through_its_web_page_as_its_page_sends_it(web):
     assert r.ok, (r.message, r.diagnostics)
     assert "through its web page" in r.message and "closed the session to restart" in r.message
     assert [(x.method, x.path) for x in page.received] == [
-        ("GET", "/config/firmware"), ("POST", "/config/firmware")]
+        ("GET", "/upload.htm"), ("GET", "/config/firmware"), ("POST", "/config/firmware")]
     post = page.received[-1]
     assert post.authorized and list(post.fields) == ["firmware"]  # no coolstart (unticked)
     assert post.filenames["firmware"] == img.filename
@@ -71,7 +71,7 @@ def test_the_file_goes_into_its_startup_configuration_then_reload_cold(web):
     assert r.ok, (r.message, r.diagnostics)
     assert "through its web page" in r.message and "reload cold" in r.message
     assert [(x.method, x.path) for x in page.received] == [
-        ("GET", "/config/icfg_conf_get_file_list?op=upload"),
+        ("GET", "/icfg_conf_upload.htm"), ("GET", "/config/icfg_conf_get_file_list?op=upload"),
         ("POST", "/config/icfg_conf_upload")]
     post = page.received[-1]
     assert list(post.fields) == ["file_name", "merge", "syntax_check", "source_file"]
@@ -137,9 +137,10 @@ def test_a_redirect_on_the_switch_is_followed_and_its_cookie_sent_back(web):
     r = d.apply_configuration(FILE, ApplyMode.REPLACE)
     assert r.ok, (r.message, r.diagnostics)
     paths = [(x.method, x.path) for x in page.received]
-    assert paths[:3] == [("GET", "/config/icfg_conf_get_file_list?op=upload"),
+    assert paths[:4] == [("GET", "/icfg_conf_upload.htm"),
+                         ("GET", "/config/icfg_conf_get_file_list?op=upload"),
                          ("GET", page.list_redirect), ("GET", page.list_redirect)]
-    assert "seid=abc123" in page.received[2].headers.get("Cookie", "")
+    assert "seid=abc123" in page.received[3].headers.get("Cookie", "")
     assert "seid=abc123" in page.received[-1].headers.get("Cookie", "")  # the upload too
     assert "abc123" not in repr(r)  # the cookie's value is never shown
 
@@ -151,7 +152,7 @@ def test_a_redirect_away_from_the_switch_is_not_followed(web):
     assert not r.ok and r.diagnostics["unchanged"] is True
     assert "302 → https://198.51.100.200/config/x" in r.message
     assert "does not follow it or send the login there" in r.message
-    assert len(page.received) == 1 and sw.startup is None
+    assert len(page.received) == 2 and sw.startup is None  # the page, then the list
 
 
 def test_a_read_only_login_is_refused_before_any_upload(web):
@@ -174,6 +175,43 @@ def test_a_303_after_the_upload_is_followed_and_its_words_are_the_answer(web):
     notes = " | ".join(r.data["notes"])
     assert "switch (web page): Upload of startup-config done" in notes
     assert "web page redirected: 303 → /icfg_conf_upload_done.htm" in notes
+
+
+# -- the page first, browser headers, compressed answers (D-152) ------------------------------
+def test_the_page_is_loaded_first_and_named_in_referer_with_answers_compressed(web):
+    d, sw, page, img = web
+    page.gzip_all = page.require_page = True  # synthetic: list only from its page
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    lst, post = page.received[1], page.received[2]
+    assert page.received[0].path == "/icfg_conf_upload.htm"
+    assert lst.headers["Referer"].endswith("/icfg_conf_upload.htm")
+    assert lst.headers["If-Modified-Since"] == "0" and lst.headers["Accept"] == "*/*"
+    assert post.headers["Referer"].endswith("/icfg_conf_upload.htm")
+    assert post.headers["Origin"].startswith("https://127.0.0.1")
+    assert post.fields["source_file"].decode() == FILE
+
+
+def test_being_sent_to_the_start_page_is_said_in_words_not_bytes(web):
+    d, sw, page, img = web
+    page.gzip_all = page.list_to_root = True
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert not r.ok and r.diagnostics["unchanged"] is True and sw.startup is None
+    assert "the switch sent UNDM to its start page (302 → /, titled 'LIG1014A Industrial " \
+           "Managed Ethernet Switch') instead of /config/icfg_conf_get_file_list?op=upload" \
+           in r.message
+    assert "\\x8b" not in r.message and "\x8b" not in r.message
+
+
+def test_the_firmware_page_is_loaded_first_too(web):
+    d, sw, page, img = web
+    page.gzip_all = True
+    r = d.stage_firmware(img)
+    assert r.ok, (r.message, r.diagnostics)
+    get_fw = page.received[1]
+    assert get_fw.path == "/config/firmware" and get_fw.headers["Referer"].endswith("/upload.htm")
+    assert page.received[2].headers["Origin"].startswith("https://127.0.0.1")
+    assert "Firmware update in progress" in " ".join(r.data["notes"])
 
 
 # -- a plan at the network address (service, D-150) ------------------------------------------

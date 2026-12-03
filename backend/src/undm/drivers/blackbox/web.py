@@ -32,6 +32,8 @@ an event or the audit.
 from __future__ import annotations
 
 import base64
+import contextlib
+import gzip
 import hashlib
 import http.client
 import re
@@ -58,6 +60,25 @@ class WebAnswer:
     text: str  # the page's words, tags removed, at most 600 characters
     hops: tuple[str, ...] = ()  # redirects followed on this switch, e.g. "302 → /x"
     cookies: tuple[str, ...] = ()  # names of the cookies it set (values never shown)
+
+
+_PAGE_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+CONFIG_PAGE, FIRMWARE_PAGE = "/icfg_conf_upload.htm", "/upload.htm"
+
+
+def readable(text: str, limit: int = 120) -> str:
+    """At most ``limit`` characters a person can read: page words, or a note that the answer
+    was binary (never the bytes themselves)."""
+    words = page_words(text) if "<" in text else " ".join(text.split())
+    odd = sum(1 for c in words if not c.isprintable())
+    if words and odd > len(words) // 10:
+        return f"(an unreadable answer of {len(text)} bytes)"
+    return words[:limit]
+
+
+def _title(text: str) -> str:
+    m = re.search(r"(?is)<title>(.*?)</title>", text)
+    return " ".join(unescape(m.group(1)).split())[:80] if m else ""
 
 
 def page_words(html: str) -> str:
@@ -123,13 +144,25 @@ class LigWebClient:
                 "its certificate renewed, use Forget its web certificate on its device menu.")
         return conn
 
+    def _url(self, path: str = "") -> str:
+        port = "" if self.port == 443 else f":{self.port}"
+        return f"https://{self.address}{port}{path}"
+
     def _once(self, method: str, path: str, body: bytes | None, content_type: str | None,
-              timeout: float) -> tuple[int, http.client.HTTPMessage, str]:
-        """One request on a checked connection, with what a browser sends along (D-151)."""
+              timeout: float, page: str | None) -> tuple[int, http.client.HTTPMessage, str]:
+        """One request on a checked connection, with what a browser sends along on the page
+        it belongs to (D-151, D-152)."""
         conn = self._connect(timeout)
-        headers = {"Authorization": self._authorization, "Connection": "close"}
+        headers = {"Authorization": self._authorization, "Connection": "close",
+                   "Accept-Encoding": "gzip"}
+        loading_page = method == "GET" and (path == "/" or path.split("?")[0].endswith(".htm"))
+        headers["Accept"] = _PAGE_ACCEPT if loading_page or method == "POST" else "*/*"
         if method == "GET":
             headers["If-Modified-Since"] = "0"  # as its pages' lib/ajax.js loadXMLDoc sends
+        if page:  # the page the request belongs to, as a browser names it on the same switch
+            headers["Referer"] = self._url(page)
+        if method == "POST":
+            headers["Origin"] = self._url()
         if self._cookies:  # as a browser sends back what the switch set
             headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self._cookies.items())
         if content_type:
@@ -147,6 +180,12 @@ class LigWebClient:
             name, _, rest = value.split(";", 1)[0].partition("=")
             if name.strip():
                 self._cookies[name.strip()] = rest.strip()
+        # It compresses its answers (Content-Encoding: gzip, bench 2026-12-03), even unasked.
+        if (response.msg.get("Content-Encoding") or "").lower() == "gzip" \
+                or raw[:2] == b"\x1f\x8b":
+            # Not gzip after all: kept as it is (readable() hides binary).
+            with contextlib.suppress(OSError, EOFError):
+                raw = gzip.decompress(raw)
         return response.status, response.msg, raw.decode("iso-8859-1", "replace")
 
     def _same_switch(self, current: str, location: str) -> str | None:
@@ -159,13 +198,16 @@ class LigWebClient:
         return (target.path or "/") + (f"?{target.query}" if target.query else "")
 
     def request(self, method: str, path: str, body: bytes | None = None,
-                content_type: str | None = None, timeout: float | None = None) -> WebAnswer:
-        """A request as a browser makes it: redirects followed on this switch only (at most
-        3; after a form POST, 302/303 become one GET), cookies kept, ``X-ReadOnly`` read."""
+                content_type: str | None = None, timeout: float | None = None, *,
+                page: str | None = None, data: bool = False) -> WebAnswer:
+        """A request as a browser makes it on ``page``: redirects followed on this switch only
+        (at most 3; after a form POST, 302/303 become one GET), cookies kept, ``X-ReadOnly``
+        read. ``data``: the request expects data, so landing on the start page is a refusal."""
         wait = timeout or self.timeout
         posted = method == "POST"
+        asked = path
         hops: list[str] = []
-        status, msg, text = self._once(method, path, body, content_type, wait)
+        status, msg, text = self._once(method, path, body, content_type, wait, page)
         while status in (301, 302, 303, 307, 308):
             location = msg.get("Location") or ""
             if method == "POST" and status in (307, 308):
@@ -180,14 +222,19 @@ class LigWebClient:
                 raise WebError(f"its web page keeps redirecting ({'; '.join(hops)})", sent=posted)
             hops.append(f"{status} → {target}")
             method, path, body, content_type = "GET", target, None, None
-            status, msg, text = self._once(method, path, body, content_type, wait)
+            status, msg, text = self._once(method, path, body, content_type, wait, page)
         via = f" (after {'; '.join(hops)})" if hops else ""
+        if data and hops and path == "/":
+            title = _title(text)
+            raise WebError(f"the switch sent UNDM to its start page ({'; '.join(hops)}"
+                           f"{', titled ' + repr(title) if title else ''}) instead of {asked}",
+                           sent=posted)
         if status == 401:
             raise WebError(f"its web page refused the login (HTTP 401){via}: check the "
                            "device's login", sent=posted and bool(hops))
         if status >= 400:
             raise WebError(f"its web page answered HTTP {status} to {method} {path}{via}: "
-                           f"{page_words(text)[:200]}", sent=posted)
+                           f"{readable(text, 200)}", sent=posted)
         # Its pages' lib/ajax.js: "null" → insuf_priv_lvl.htm, "true" → read only.
         readonly = msg.get("X-ReadOnly")
         if readonly == "null":
@@ -196,19 +243,24 @@ class LigWebClient:
         if readonly == "true":
             raise WebError("its web page says this login may only read (X-ReadOnly: true)",
                            sent=posted)
-        words = page_words(text) if "<" in text else text.strip()
+        words = readable(text, 600)
         return WebAnswer(status, words, tuple(hops), tuple(sorted(self._cookies)))
 
     # -- what the switch's pages do ---------------------------------------------------------
     def upload_firmware(self, data: bytes, filename: str, timeout: float) -> WebAnswer:
-        """'Software Upload': the page's own request, then the form (no coolstart)."""
-        self.request("GET", "/config/firmware")
+        """'Software Upload' as a browser goes through it (D-152): the page, its own request,
+        then the form (no coolstart)."""
+        self.request("GET", FIRMWARE_PAGE)
+        self.request("GET", "/config/firmware", page=FIRMWARE_PAGE)
         body, ctype = multipart([], "firmware", filename, data, "application/octet-stream")
-        return self.request("POST", "/config/firmware", body, ctype, timeout=timeout)
+        return self.request("POST", "/config/firmware", body, ctype, timeout=timeout,
+                            page=FIRMWARE_PAGE)
 
     def file_list(self) -> list[str]:
-        """'Upload Configuration': the files the switch offers as a destination."""
-        answer = self.request("GET", "/config/icfg_conf_get_file_list?op=upload")
+        """'Upload Configuration': the page, then the files its script asks for (D-152)."""
+        self.request("GET", CONFIG_PAGE)
+        answer = self.request("GET", "/config/icfg_conf_get_file_list?op=upload",
+                              page=CONFIG_PAGE, data=True)
         fields = answer.text.split("*")
         if fields[0] == "ERR_LOCK":
             raise WebError("its web page says another I/O operation is in progress; try again "
@@ -216,7 +268,7 @@ class LigWebClient:
         if fields[0] != "OK":
             via = f" after {'; '.join(answer.hops)}" if answer.hops else ""
             raise WebError(f"its web page did not list its files (HTTP {answer.status}{via}: "
-                           f"{answer.text[:120]!r})")
+                           f"{answer.text[:120]})")
         return [unquote(f) for f in fields[1:] if f]
 
     def upload_config(self, text: str, destination: str, filename: str,
@@ -226,4 +278,5 @@ class LigWebClient:
         body, ctype = multipart([("file_name", destination), ("merge", merge),
                                  ("syntax_check", syntax)], "source_file", filename,
                                 text.encode(), "text/plain")
-        return self.request("POST", "/config/icfg_conf_upload", body, ctype, timeout=timeout)
+        return self.request("POST", "/config/icfg_conf_upload", body, ctype, timeout=timeout,
+                            page=CONFIG_PAGE)
