@@ -53,7 +53,9 @@ login never appears in a message, event, log or the audit. Only the two upload f
 own pages post are used (Q-72); nothing else on its web page is changed. Before them UNDM opens
 only pages a browser opens (its start page, the frames it names and the upload page), read only.
 The cookies the switch sets are kept for one job and sent back to it only; their values never
-appear in a message, event, log or the audit, only their names (D-153). A browser's session
+appear in a message, event, log or the audit, only their names (D-153). The two session
+cookies the switch's start page makes in a browser (`seid`, `sesslid`) UNDM makes itself the same
+way, with a random number from a secure source, for one job only (D-154). A browser's session
 cookies seen in a bench screenshot were not recorded.
 
 A FortiGate full backup or a complete 2930F file is written to a private temporary file only

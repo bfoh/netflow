@@ -2903,3 +2903,35 @@ page; UNDM opened only the upload page.
 which answer) or the pages' scripts. If v119 still stops, its message says whether the switch set
 UNDM any cookie, and a search for `sesslid` in the browser's loaded sources (F12 → Sources →
 Ctrl+Shift+F) shows a script that sets it.
+
+### D-154 The Black Box web page: UNDM makes the session cookies its start page's script makes (2026-12-03, v120)
+
+**Bench (v119, 13:25 UTC):** UNDM opened the switch's start page, its frames and the Upload
+Configuration page, and the switch set no cookie on any of them. It sent the file-list request to
+its start page again. Nothing was changed.
+
+**What makes the cookies:** the browser's Sources search for `sesslid` found it in the start
+page itself (`/`, an inline script near its top, two matches in the same block). The switch
+never sends these cookies; the page's script makes them in the browser:
+- if the browser holds no `seid` cookie, it sets `seid` to a random whole number
+  (`Math.floor(Math.random() * N)`);
+- if it holds no `sesslid` cookie and the page's address starts with `https://`, it sets
+  `sesslid` the same way.
+
+The bound N was cut off in the screenshot. The browser's values had 9 digits.
+
+**Decision.**
+- After the start page, UNDM reads its script and finds every cookie it makes in that form,
+  with its N, at run time. A cookie the script makes in any other way is not made; UNDM names it
+  in the message.
+- For each such cookie the switch has not set, UNDM makes a random whole number below N from a
+  secure source (`secrets.randbelow`). It keeps it for the job and sends it with every later
+  request, as a browser does. `sesslid` is made too: UNDM always uses `https://`.
+- Never shown: a message, note or event names the cookies, never their values.
+- If the switch still sends a request to its start page, the message says that UNDM sent the
+  cookies the start page's script makes.
+- Everything from D-153 stays: the start page first, one more try, an upload answered by the
+  start page.
+
+**To be seen on the bench:** whether the switch now answers the list. The file upload and the
+`reload cold` follow, as in D-150.

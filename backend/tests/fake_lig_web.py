@@ -42,6 +42,13 @@ def self_signed(directory: Path) -> tuple[Path, Path, str]:
 
 
 SESSION = ("seid=101; Path=/", "sesslid=202; Path=/")  # synthetic values
+# SYNTHETIC, written for these tests in the form the bench switch's start page uses (Q-72).
+SCRIPT = ("<script type=\"text/javascript\">\nif (!document.cookie.match(/seid=[^;]+/)) {\n"
+          "document.cookie = \"seid=\" + Math.floor(Math.random() * {N});\n}\n"
+          "if (!document.cookie.match(/sesslid=[^;]+/)) {\n"
+          "var loc = String(window.parent.document.location);\n"
+          "if (loc.indexOf(\"https://\") != -1) {\n"
+          "document.cookie = \"sesslid=\" + Math.floor(Math.random() * {N});\n}\n}\n</script>")
 
 
 @dataclass
@@ -83,7 +90,11 @@ class FakeLigWeb:
     # D-153 (SYNTHETIC; where the bench switch's session cookies come from is not known, Q-72):
     # "start": its start page sets seid and sesslid; "redirect": the 302 → / of a request
     # without them sets them. Either way /config/... without both is sent 302 → /.
+    # D-154 "script": its start page's script makes them (as the bench switch's does); the
+    # switch sets none, and the first values it sees must come back on every later request.
     session_cookies: str | None = None
+    script_bound: str = "1000000000"  # the N of the synthetic script
+    session_seen: dict[str, str] = field(default_factory=dict)
     start_html: str = ('<html><head><title>LIG1014A Industrial Managed Ethernet Switch</title>'
                        '</head><frameset rows="80,*"><frame src="top.htm" name="top">'
                        '<frameset cols="200,*"><frame src="navbar.htm" name="contents">'
@@ -104,7 +115,15 @@ class FakeLigWeb:
 
             def _has_session(self) -> bool:
                 sent = {c.strip() for c in (self.headers.get("Cookie") or "").split(";")}
-                return all(c.split(";")[0] in sent for c in SESSION)
+                if web.session_cookies != "script":
+                    return all(c.split(";")[0] in sent for c in SESSION)
+                values = dict(c.partition("=")[::2] for c in sent if "=" in c)
+                if not all(values.get(n, "").isdigit() for n in ("seid", "sesslid")):
+                    return False
+                for name in ("seid", "sesslid"):
+                    if web.session_seen.setdefault(name, values[name]) != values[name]:
+                        return False
+                return True
 
             def _send(self, status: int, body: str, ctype: str = "text/html",
                       extra: dict[str, str] | None = None,
@@ -137,6 +156,9 @@ class FakeLigWeb:
                 ro = {"X-ReadOnly": web.x_readonly} if web.x_readonly else {}
                 if web.require_ims and self.headers.get("If-Modified-Since") != "0":
                     return self._send(302, redirect, extra={"Location": "/"})
+                if self.path == "/" and web.session_cookies == "script":
+                    return self._send(200, web.start_html.replace(
+                        "<head>", "<head>" + SCRIPT.replace("{N}", web.script_bound), 1))
                 if self.path == "/":
                     return self._send(200, web.start_html, cookies=SESSION if
                                       web.session_cookies == "start" else ())

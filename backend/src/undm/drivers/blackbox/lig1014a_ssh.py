@@ -679,12 +679,12 @@ class BlackBoxLig1014aSsh(SshCliDriver):
 
 def _web_notes(answer: WebAnswer) -> list[str]:
     """What the web page answered, for the plan's events: its words, the redirects followed on
-    the switch and the names of the cookies it set (D-151)."""
+    the switch and the names of the cookies sent to it (D-151, D-154)."""
     notes = [f"switch (web page): {answer.text[:300]}"] if answer.text else []
     if answer.hops:
         notes.append(f"web page redirected: {'; '.join(answer.hops)}")
     if answer.cookies:
-        notes.append(f"web page set cookies: {', '.join(answer.cookies)}")
+        notes.append(f"web page cookies: {', '.join(answer.cookies)}")
     return notes
 
 

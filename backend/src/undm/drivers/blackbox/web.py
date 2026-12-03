@@ -18,7 +18,10 @@ on the bench (2026-12-03, REFERENCE_ANALYSIS Q-72):
   ``main.htm``) before any of its pages, and its requests carry the switch's session cookies
   ``seid`` and ``sesslid`` (its request headers for the file list, bench 2026-12-03 13:13; the
   values were not recorded). Without them the switch sends a request for data to its start
-  page (``302 → /``, D-153). Where the cookies come from is not yet known (Q-72).
+  page (``302 → /``, D-153). The switch never sends them: its start page's own script makes
+  them in the browser, each a random whole number (``Math.floor(Math.random() * N)``), ``seid``
+  always and ``sesslid`` when the page's address is ``https://`` (bench, 2026-12-03, Q-72). UNDM
+  makes them the same way, reading N from the start page each time (D-154).
 - Configuration (``icfg_conf_upload.htm``, "Upload Configuration"): the page first asks
   ``GET /config/icfg_conf_get_file_list?op=upload``, answered ``OK*<file>*<file>*…*`` (names
   escaped), ``ERR_LOCK`` (another I/O operation is in progress) or ``ERR``; its form posts
@@ -42,6 +45,7 @@ import gzip
 import hashlib
 import http.client
 import re
+import secrets
 import ssl
 import uuid
 from dataclasses import dataclass
@@ -75,6 +79,25 @@ CONFIG_PAGE, FIRMWARE_PAGE = "/icfg_conf_upload.htm", "/upload.htm"
 START_FRAMES = ("/top.htm", "/navbar.htm", "/main.htm")
 # The cookies a browser sends with the page's requests (bench, 2026-12-03 13:13; names only).
 BROWSER_COOKIES = ("seid", "sesslid")
+
+
+# The start page's script: document.cookie = "<name>=" + Math.floor(Math.random() * <N>) (Q-72).
+_MADE = re.compile(r"""document\.cookie\s*=\s*["']([A-Za-z0-9_]+)=["']\s*\+\s*Math\.floor\(\s*"""
+                   r"""Math\.random\(\)\s*\*\s*([0-9]+(?:\.[0-9]*)?(?:[eE]\+?[0-9]+)?)\s*\)""")
+_ANY_MADE = re.compile(r"""document\.cookie\s*=\s*["']([A-Za-z0-9_]+)=""")
+
+
+def script_cookies(html: str) -> tuple[dict[str, int], list[str]]:
+    """The cookies a page's script makes as random whole numbers, with their bound N (read
+    from the page), and the names of those it makes in any other way (UNDM does not make
+    those)."""
+    made: dict[str, int] = {}
+    for name, number in _MADE.findall(html):
+        bound = int(float(number))
+        if 1 < bound <= 2**53:  # a whole number JavaScript's Math.random() can give
+            made.setdefault(name, bound)
+    unread = sorted({n for n in _ANY_MADE.findall(html) if n not in made})
+    return made, unread
 
 
 class StartPageError(WebError):
@@ -131,6 +154,8 @@ class LigWebClient:
         self.seen: str | None = None  # the certificate's SHA-256 this time
         self._cookies: dict[str, str] = {}  # set by the switch, sent back (values never shown)
         self._last_html = ""  # the last answer as it came, for the frames of its start page
+        self._made: list[str] = []  # cookies UNDM made as its start page's script does
+        self._unread: list[str] = []  # cookies its script makes in a way UNDM does not read
         token = base64.b64encode(f"{credentials.username}:{credentials.password}".encode())
         self._authorization = "Basic " + token.decode()
 
@@ -205,8 +230,18 @@ class LigWebClient:
         return response.status, response.msg, raw.decode("iso-8859-1", "replace")
 
     def _cookie_words(self) -> str:
-        """Which cookies the switch gave UNDM, against those a browser sends (names only)."""
+        """Which cookies UNDM had, against those a browser sends (names only)."""
         have = sorted(self._cookies)
+        unread = (f"; its start page makes the cookie{'s' if len(self._unread) > 1 else ''} "
+                  f"{', '.join(self._unread)} in a way UNDM does not read") if self._unread else ""
+        if self._made:
+            made = " and ".join(self._made)
+            given = sorted(set(have) - set(self._made))
+            also = f" and the switch's {', '.join(given)}" if given else ""
+            return (f"UNDM sent the cookie{'s' if len(self._made) > 1 else ''} {made} that its "
+                    f"start page's script makes{also}{unread}")
+        if self._unread:
+            return unread[2:]
         lacking = [c for c in BROWSER_COOKIES if c not in self._cookies]
         browser = " and ".join(BROWSER_COOKIES)
         if not have:
@@ -285,9 +320,15 @@ class LigWebClient:
     # -- what a browser does ---------------------------------------------------------------
     def open_start_page(self) -> None:
         """The switch's start page and the frames it is made of, as a browser opens them before
-        any page (D-153). Their cookies are kept. A frame's own answer is not checked; the
+        any page (D-153). Their cookies are kept, and those its script makes are made the same
+        way (D-154; over https, as UNDM always is). A frame's own answer is not checked; the
         certificate and the login are, on every connection."""
         self.request("GET", START_PAGE)
+        made, self._unread = script_cookies(self._last_html)
+        for name, bound in made.items():
+            if name not in self._cookies:  # as its script: only when there is none yet
+                self._cookies[name] = str(secrets.randbelow(bound))
+                self._made.append(name)
         named = re.findall(r"(?is)<frame\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)",
                            self._last_html)
         frames = [p for p in (self._same_switch(START_PAGE, src) for src in named)

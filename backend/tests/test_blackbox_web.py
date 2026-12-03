@@ -12,6 +12,7 @@ from fake_netmiko import Scenario, factory_for
 
 from undm.drivers.base import ApplyMode, Credentials, DeviceTarget, FirmwareImageRef
 from undm.drivers.blackbox.lig1014a_ssh import BlackBoxLig1014aSsh
+from undm.drivers.blackbox.web import script_cookies
 from undm.drivers.ssh import base as ssh_base
 from undm.drivers.ssh.base import SshCliDriver
 
@@ -233,7 +234,7 @@ def test_the_start_page_is_opened_first_and_its_cookies_go_with_every_request(we
         assert x.headers["Cookie"] == "seid=101; sesslid=202", x.path
     assert all(x.headers["Referer"].endswith(f"127.0.0.1:{d.web_port}/")
                for x in page.received[1:5])
-    assert "web page set cookies: seid, sesslid" in r.data["notes"]
+    assert "web page cookies: seid, sesslid" in r.data["notes"]
     assert "101" not in repr(r) and "202" not in repr(r)  # values never shown
     assert sw.startup == FILE
 
@@ -288,6 +289,75 @@ def test_x_readonly_is_read_on_its_scripts_requests_not_on_a_page(web):
     r = d.apply_configuration(FILE, ApplyMode.REPLACE)
     assert not r.ok and "may only read" in r.message
     assert asked(page)[-1] == ("GET", LIST)  # the pages opened; the list refused it
+
+
+# -- the cookies its start page's script makes (D-154) ---------------------------------------
+def _session(x):
+    return dict(c.strip().partition("=")[::2] for c in x.headers.get("Cookie", "").split(";"))
+
+
+def test_the_cookies_its_start_page_script_makes_go_with_every_request(web):
+    d, sw, page, img = web
+    page.gzip_all, page.session_cookies = True, "script"  # synthetic
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    assert asked(page) == START + [("GET", "/icfg_conf_upload.htm"), ("GET", LIST),
+                                   ("POST", "/config/icfg_conf_upload")]
+    assert "Cookie" not in page.received[0].headers  # the start page is asked without
+    lst, post = _session(page.received[-2]), _session(page.received[-1])
+    assert set(lst) == {"seid", "sesslid"} and lst == post == page.session_seen
+    assert all(v.isdigit() and int(v) < 10**9 for v in lst.values())
+    assert "web page cookies: seid, sesslid" in r.data["notes"]
+    for value in lst.values():
+        assert f"={value}" not in repr(r) and f"={value}" not in str(r.data)
+    assert sw.startup == FILE
+
+
+def test_the_firmware_goes_with_the_cookies_its_start_page_script_makes(web):
+    d, sw, page, img = web
+    page.session_cookies, page.script_bound = "script", "1e9"
+    r = d.stage_firmware(img)
+    assert r.ok, (r.message, r.diagnostics)
+    assert _session(page.received[-1]) == page.session_seen
+    assert ("POST", "/config/firmware") in asked(page)
+
+
+def test_without_its_script_cookies_the_switch_still_refuses_and_says_so(web):
+    d, sw, page, img = web
+    page.session_cookies = "script"
+    page.script_bound = "Number.MAX_VALUE"  # a way UNDM does not read: nothing made
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert not r.ok and r.diagnostics["unchanged"] is True and sw.startup is None
+    assert "its start page makes the cookies seid, sesslid in a way UNDM does not read" \
+           in r.message
+
+
+def test_its_script_cookies_are_read_from_the_page():
+    page = ('document.cookie = "seid=" + Math.floor(Math.random() * 1000000000);'
+            "document.cookie='sesslid='+Math.floor( Math.random()*1e9 );"
+            'document.cookie = "lang=" + navigator.language;')
+    assert script_cookies(page) == ({"seid": 10**9, "sesslid": 10**9}, ["lang"])
+    assert script_cookies("<html><frameset></frameset></html>") == ({}, [])
+    assert script_cookies('document.cookie = "x=" + Math.floor(Math.random() * 1);')[0] == {}
+
+
+def test_a_cookie_the_switch_already_set_is_kept_not_made_again(web):
+    d, sw, page, img = web
+    page.session_cookies = "script"
+    client = d._web()
+    client._cookies["seid"] = "4242"  # as if the switch had set it
+    client.open_start_page()
+    assert client._cookies["seid"] == "4242" and client._cookies["sesslid"].isdigit()
+    assert client._made == ["sesslid"]
+
+
+def test_a_start_page_redirect_with_its_cookies_says_they_were_sent(web):
+    d, sw, page, img = web
+    page.session_cookies, page.list_to_root = "script", True
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert not r.ok and r.diagnostics["unchanged"] is True
+    assert "UNDM sent the cookies seid and sesslid that its start page's script makes" \
+           in r.message
 
 
 # -- a plan at the network address (service, D-150) ------------------------------------------
