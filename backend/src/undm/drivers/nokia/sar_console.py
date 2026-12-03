@@ -68,6 +68,7 @@ class _Refused(Exception):
 
 class NokiaSarConsole(DeviceDriver):
     reload_notes = sar_files.RELOAD_NOTES
+    reload_network_note = sar_files.RELOAD_NETWORK_NOTE
     info: ClassVar[DriverInfo] = DriverInfo(
         driver_id="console.nokia.sar",
         vendor="Nokia",
@@ -91,8 +92,10 @@ class NokiaSarConsole(DeviceDriver):
     )
     console_speed: ClassVar[int | None] = sros_sar.CONSOLE_SPEED
     console_speed_source: ClassVar[str] = "Nokia's documentation, used on the bench"
-    # In the network after staging it answers SSH (D-127): read there, never changed.
+    # In the network after staging it answers SSH (D-127): read there, and its file is
+    # loaded there line by line as here (D-156).
     network_driver_id: ClassVar[str | None] = "ssh.nokia.sar"
+    sent_over: ClassVar[str] = "over the console"  # in the load's note
     # Replaced in tests by a simulated console.
     open_console: ClassVar[Callable[[str, int], Transport]] = staticmethod(open_serial)
     wake_timeout: ClassVar[float] = 10.0
@@ -333,7 +336,7 @@ class NokiaSarConsole(DeviceDriver):
             sent += 1
         skipped = plan.skipped
         return OperationResult.success(op, {"notes": [
-            f"{sent} configuration line(s) sent over the console, each accepted; not sent: "
+            f"{sent} configuration line(s) sent {self.sent_over}, each accepted; not sent: "
             f"{skipped['comment']} comment, {skipped['echo']} echo, {skipped['save']} "
             "'admin save' line(s)"]}, message=f"{sent} line(s) accepted")
 

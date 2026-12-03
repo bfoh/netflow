@@ -187,6 +187,16 @@ access saved (Edit on the device page changes it):
 - a load that stopped is not saved: switched off and on, the modem starts with its saved
   configuration.
 
+## Loading it over SSH at its network address (D-156)
+Once the system is in the network, the same load runs over SSH (`ssh.nokia.sar`, Netmiko
+`generic`) at the modem's network address, through the BFW. Where it runs: **Network address
+first** (over SSH, else the console cable) or **Console cable only**.
+- Before anything is sent, a file is refused over SSH if one of its interfaces gets another
+  address in the network of the address UNDM reaches the modem at (that line would end the
+  session halfway). Load such a file over the console cable.
+- There the modem counts as a production device: Plans on production devices must be on.
+- Not yet run on a modem (Q-74).
+
 ## A console window (D-118)
 Device menu → **Open console window**: a terminal on the modem's saved console port at 115200 (PuTTY when installed, else pySerial's terminal). UNDM types nothing into it; close it before UNDM uses the port again.
 
@@ -194,4 +204,4 @@ Device menu → **Open console window**: a terminal on the modem's saved console
 - Firmware for this model.
 
 ## Open questions
-See `docs/REFERENCE_ANALYSIS.md`, Q-49 to Q-53, Q-55, Q-56 and Q-58.
+See `docs/REFERENCE_ANALYSIS.md`, Q-49 to Q-53, Q-55, Q-56, Q-58 and Q-74.

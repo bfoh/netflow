@@ -1,4 +1,4 @@
-"""Nokia 7705 SAR-Hmc in the network after staging: read over SSH. EXPERIMENTAL (D-127).
+"""Nokia 7705 SAR-Hmc in the network after staging, over SSH. EXPERIMENTAL (D-127, D-156).
 
 On the bench the modem is reached over its console cable only (``sar_console``). Once its
 file is loaded it has a network address, and the product owner reports that it answers SSH
@@ -13,15 +13,21 @@ there (Q-61, USER-CONFIRMED; not yet run from UNDM). This driver only reads:
   information`` (facts), ``admin display-config`` (backup) and ``logout`` at the end;
 - if no prompt shows up by itself after the login, one Enter is sent to ask for it.
 
-Applying, saving and every other change are unsupported: in the network UNDM does not change
-devices, and changes on the bench go over the console.
+Its file can be loaded here too (D-156): the same line-by-line load as over the console cable
+(``NokiaSarConsole``: the file's lines one at a time, stop at the first refused line,
+``admin save``, then log in again and check its system name and that nothing is unsaved), over
+the SSH session. Over SSH, UNDM refuses a file that gives the interface it is connected through
+another address: that line would end the session halfway (product owner's choice, 2026-12-03).
+The login stays: the file's password is the login's (as over the console). Nothing else is
+changed; restart and first access stay on the bench.
 """
 
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any, ClassVar
 
 from undm.domain.operations import DeviceOperation
@@ -32,6 +38,7 @@ from undm.drivers.base import (
     DriverMaturity,
     OperationResult,
 )
+from undm.drivers.nokia import sar_files
 from undm.drivers.nokia.sar_console import NokiaSarConsole
 from undm.drivers.ssh.base import _default_factory
 from undm.provisioning import sros_sar
@@ -39,8 +46,6 @@ from undm.provisioning.console import ConsoleError, ConsoleSession, ConsoleTimeo
 from undm.security.redaction import redact_text
 
 _OP = DeviceOperation
-_READ_ONLY = ("In the network UNDM only reads the modem: changes are made on the bench, over "
-              "its console cable.")
 
 
 class _Channel:
@@ -72,19 +77,22 @@ class NokiaSarSsh(NokiaSarConsole):
         vendor="Nokia",
         platform="sros_sar",
         os_family="SR OS (7705 SAR)",
-        description="Nokia 7705 SAR-Hmc in the network, over SSH (experimental): reads only "
-                    "(facts, backup)",
+        description="Nokia 7705 SAR-Hmc in the network, over SSH (experimental): facts, "
+                    "backup and its file loaded line by line",
         simulated=False,
         capabilities=frozenset({Capability.SSH, Capability.CONFIGURATION_BACKUP,
-                                Capability.PING}),
+                                Capability.CONFIGURATION_APPLY, Capability.PING}),
         maturity=DriverMaturity.EXPERIMENTAL,
         transport="ssh",
         notes=(
             "Used once the system is in the network (D-125): on the bench the modem is reached "
             "over its console cable.",
             "Not yet run on a modem: the product owner reports SSH answers after its file is "
-            "loaded (Q-61). It sends only 'environment no more', 'show system information', "
+            "loaded (Q-61). It reads with 'environment no more', 'show system information', "
             "'admin display-config' and 'logout'.",
+            "Its file is loaded as over the console cable, line by line, then 'admin save' "
+            "(D-156); a file that gives the interface UNDM is connected through another address "
+            "is refused over SSH.",
         ),
     )
     network_driver_id: ClassVar[str | None] = None
@@ -159,23 +167,30 @@ class NokiaSarSsh(NokiaSarConsole):
         self._console = self._session = self._transport = None
         self._locked = None
 
-    # -- nothing is changed in the network -------------------------------------------
-    def prepare_for_device(self, config: str, secrets: Mapping[str, str]) -> str:
-        raise ValueError(_READ_ONLY)
+    # -- its file over SSH (D-156) ------------------------------------------------------
+    sent_over: ClassVar[str] = "over SSH"
 
     def check_before_apply(self, config: str, mode: ApplyMode) -> OperationResult | None:
-        return OperationResult.failed(_OP.APPLY_CONFIGURATION, _READ_ONLY)
-
-    def apply_configuration(self, config: str, mode: ApplyMode) -> OperationResult:
-        return OperationResult.unsupported(_OP.APPLY_CONFIGURATION, _READ_ONLY)
-
-    def save_configuration(self) -> OperationResult:
-        return OperationResult.unsupported(_OP.SAVE_CONFIGURATION, _READ_ONLY)
-
-    def verify_configuration(self, intended: str, mode: ApplyMode) -> OperationResult | None:
-        return OperationResult.unsupported(_OP.APPLY_CONFIGURATION, _READ_ONLY)
-
-    def manual_recovery(self) -> str | None:
+        """As over the console, and: the file must not give the interface UNDM is connected
+        through another address (that line would end the session halfway)."""
+        problem = super().check_before_apply(config, mode)
+        if problem is not None:
+            return problem
+        here = self.target.management_address
+        try:
+            address = ipaddress.IPv4Address(here)
+        except ValueError:
+            return None  # a name: the file's addresses cannot be compared
+        for fa in sar_files.file_addresses(config).addresses:
+            if fa.prefix is None or fa.address == here:
+                continue
+            if address in ipaddress.IPv4Network(f"{fa.address}/{fa.prefix}", strict=False):
+                return OperationResult.failed(
+                    _OP.APPLY_CONFIGURATION,
+                    f"File line {fa.line} gives {fa.where} the address {fa.address}/{fa.prefix}"
+                    f", in the network of {here} where UNDM reaches the modem: loaded over SSH, "
+                    "that line would end the session halfway. Load this file over its console "
+                    "cable (Where it runs: Console cable only).")
         return None
 
 

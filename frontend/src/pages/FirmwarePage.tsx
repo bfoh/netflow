@@ -289,7 +289,7 @@ function Planner({ images, toImages }: { images: FirmwareImage[]; toImages: () =
             <ReasonButton reason={!results ? 'Check compatibility first.' : results.length !== sel.length ? 'Check compatibility again: the devices chosen changed.' : 'Every chosen device must be compatible.'} disabled={!allOk} loading={create.isPending}
               onClick={() => create.mutate(undefined, { onSuccess: (d) => void navigate(paths.plan(d.id)) })}>Create upgrade plan</ReasonButton>
           </Group>
-          <Box mt="xs"><WhereItRuns devices={(devices.data ?? []).filter((d) => sel.includes(d.id))} value={via} onChange={setVia} /></Box>
+          <Box mt="xs"><WhereItRuns devices={(devices.data ?? []).filter((d) => sel.includes(d.id))} value={via} onChange={setVia} need="supports_firmware_upgrade" /></Box>
           {!dryRun && <Box mt="xs"><SafetyHint firmware real={(devices.data ?? []).some((d) => sel.includes(d.id) && d.environment !== 'simulated')} /></Box>}
           {!allOk && <Text size="xs" c="dimmed" mt="xs">{!imageId ? 'Choose an approved image.' : sel.length === 0 ? 'Tick the devices to upgrade.'
             : !results || results.length !== sel.length ? 'Check compatibility first: the plan is made only for devices the image fits.'

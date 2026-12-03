@@ -152,7 +152,7 @@ def paths(device: Device, registry: DriverRegistry, *,
           need: Capability | None = None) -> list[Reach]:
     """The ways UNDM can reach the device, in the order it tries them: its network address,
     then its bench address (or its console cable). With ``need``, only the ways whose driver
-    has that capability (the modem's configuration is loaded over its console). A way UNDM
+    has that capability (a network driver that only reads cannot load a file). A way UNDM
     does not try carries its reason in ``problem``."""
     simulated = is_simulated(device, registry)
     out: list[Reach] = []

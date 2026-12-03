@@ -1,10 +1,10 @@
-"""The modem in the network, read over SSH (D-127). A fake Netmiko channel replays synthetic
-SR OS text (fictional name, RFC 5737 address); no device is contacted."""
+"""The modem in the network over SSH: read (D-127), and its file loaded line by line (D-156).
+A fake Netmiko channel replays synthetic SR OS text (fictional name, RFC 5737 addresses); no
+device is contacted."""
 
 import pytest
 
-from undm.domain.operations import DeviceOperation
-from undm.drivers.base import ApplyMode, Capability, Credentials, DeviceTarget, ResultStatus
+from undm.drivers.base import ApplyMode, Capability, Credentials, DeviceTarget
 from undm.drivers.nokia.sar_console import NokiaSarConsole
 from undm.drivers.nokia.sar_ssh import NokiaSarSsh
 from undm.drivers.registry import default_registry
@@ -19,15 +19,27 @@ CONFIG = ("# TiMOS-B-20.5.R1\r\nexit all\r\nconfigure\r\n    system\r\n"
           "        name \"abc-modem\"\r\n    exit\r\nexit all\r\n")
 
 
+def modem_file(address="198.51.100.31/24"):
+    """A synthetic modem file: the interface UNDM reaches it through gets ``address``."""
+    return "\n".join([
+        "# TiMOS-B-20.5.R1", "exit all", "configure", "    system",
+        '        name "abc-modem"', "    exit", "    router",
+        '        interface "system"', "            address 192.0.2.1/32", "        exit",
+        '        interface "mgmt"', f"            address {address}", "        exit",
+        "    exit", "exit all", "admin save", ""])
+
+
 class FakeChannel:
     """What Netmiko's generic (terminal server) session gives: a channel, nothing sent."""
 
-    def __init__(self, *, prompt_at_login=True, answers=None):
+    def __init__(self, *, prompt_at_login=True, answers=None,
+                 default="MINOR: CLI Command not allowed"):
         self.sent: list[str] = []
         self.out = ("Welcome\r\n" + PROMPT) if prompt_at_login else "Welcome\r\n"
         self.answers = answers or {
             "environment no more": "", "show system information": SYSINFO,
             "admin display-config": CONFIG}
+        self.default = default  # the answer to any other line
         self.closed = False
 
     def write_channel(self, data):
@@ -41,8 +53,7 @@ class FakeChannel:
             self.sent.append(line)
             if line == "logout":
                 continue
-            self.out += line + "\r\n" + self.answers.get(line, "MINOR: CLI Command not allowed") \
-                + PROMPT
+            self.out += line + "\r\n" + self.answers.get(line, self.default) + PROMPT
 
     def read_channel(self):
         text, self.out = self.out, ""
@@ -96,16 +107,69 @@ def test_without_a_prompt_at_login_it_presses_enter_once(channel):
     assert channel["conn"].sent[:2] == ["", "environment no more"]
 
 
-def test_nothing_is_changed_over_ssh(channel):
+def loading(refuse=None):
+    """A modem that accepts every line (but ``refuse``) and saves with 'admin save'."""
+    answers = {"environment no more": "", "show system information": SYSINFO,
+               "admin display-config": CONFIG, "admin save": "Writing file...\r\nCompleted."}
+    if refuse:
+        answers[refuse] = "MINOR: CLI Invalid address."
+    return lambda: FakeChannel(answers=answers, default="")
+
+
+def test_its_file_is_loaded_over_ssh_line_by_line_then_saved_and_checked(channel):
+    channel["make"] = loading()
+    d = driver()
+    text = modem_file()
+    assert d.check_before_apply(text, ApplyMode.MERGE) is None
+    assert d.connect().ok
+    applied = d.apply_configuration(text, ApplyMode.MERGE)
+    assert applied.ok, applied.message
+    assert "sent over SSH, each accepted" in applied.data["notes"][0]
+    first = channel["conn"]
+    assert first.sent[0] == "environment no more"
+    assert [ln.strip() for ln in first.sent[1:]] == [
+        ln.strip() for ln in text.splitlines()
+        if ln.strip() and not ln.startswith("#") and ln != "admin save"]
+    assert d.save_configuration().ok
+    assert first.sent[-1] == "admin save"
+    verified = d.verify_configuration(text, ApplyMode.MERGE)
+    assert verified is not None and verified.ok, verified
+    assert first.closed and channel["conn"] is not first  # logged in again
+    d.disconnect()
+
+
+def test_over_ssh_a_refused_line_stops_the_load_unsaved(channel):
+    channel["make"] = loading(refuse="            address 198.51.100.31/24")
     d = driver()
     assert d.connect().ok
-    assert d.apply_configuration(CONFIG, ApplyMode.MERGE).status is ResultStatus.UNSUPPORTED
-    assert d.save_configuration().status is ResultStatus.UNSUPPORTED
-    assert not d.check_before_apply(CONFIG, ApplyMode.MERGE).ok
-    with pytest.raises(ValueError):
-        d.prepare_for_device(CONFIG, {})
-    assert d.missing_capabilities(DeviceOperation.APPLY_CONFIGURATION)
-    assert channel["conn"].sent == ["environment no more"]
+    r = d.apply_configuration(modem_file(), ApplyMode.MERGE)
+    assert not r.ok and "File line 12" in r.message and "MINOR: CLI Invalid address." in r.message
+    assert "admin save" not in channel["conn"].sent
+    d.disconnect()
+
+
+@pytest.mark.parametrize("address", ["198.51.100.40/24", "198.51.100.0/24", "198.51.100.1/16"])
+def test_over_ssh_a_file_that_moves_the_address_it_is_reached_at_is_refused(channel, address):
+    d = driver()
+    r = d.check_before_apply(modem_file(address), ApplyMode.MERGE)
+    assert r is not None and not r.ok
+    assert "File line 12" in r.message and "198.51.100.31" in r.message
+    assert "end the session halfway" in r.message and "console cable" in r.message
+    assert "conn" not in channel  # checked before anything is sent
+
+
+@pytest.mark.parametrize("address", ["198.51.100.31/24", "203.0.113.31/24"])
+def test_over_ssh_a_file_that_keeps_that_address_is_accepted(channel, address):
+    assert driver().check_before_apply(modem_file(address), ApplyMode.MERGE) is None
+
+
+def test_over_ssh_the_login_rules_of_the_console_load_stay(channel):
+    d = NokiaSarSsh(DeviceTarget("m1", "198.51.100.31"), Credentials("operator", "Example-1"))
+    r = d.check_before_apply(modem_file().replace('"abc-modem"', '"abc-modem"\n'
+                                                  '        password "Other-Only-1"'),
+                             ApplyMode.MERGE)
+    assert r is not None and not r.ok and "password" in r.message
+    assert not driver().check_before_apply(CONFIG, ApplyMode.REPLACE).ok
 
 
 def test_a_refused_login_says_so(monkeypatch):
@@ -121,7 +185,8 @@ def test_a_refused_login_says_so(monkeypatch):
 
 def test_network_drivers_match_their_bench_driver():
     """Every declared network driver exists, is for the same platform, is just as
-    simulated or real, reaches the device (SSH or a person's portal) and cannot change it."""
+    simulated or real, reaches the device (SSH or a person's portal) and changes nothing its
+    bench driver does not change (D-156: the modem's file over SSH as over its console)."""
     registry = default_registry()
     declared = [(d.driver_id, registry.get(d.driver_id).network_driver_id)
                 for d in registry.list() if registry.get(d.driver_id).network_driver_id]
@@ -130,7 +195,9 @@ def test_network_drivers_match_their_bench_driver():
         b, n = registry.get(bench).info, registry.get(str(network)).info
         assert n.platform == b.platform and n.simulated == b.simulated
         assert Capability.SSH in n.capabilities or Capability.GUIDED_STAGING in n.capabilities
-        assert Capability.CONFIGURATION_APPLY not in n.capabilities
+        changes = {Capability.CONFIGURATION_APPLY, Capability.FIRMWARE_UPGRADE,
+                   Capability.RESTART, Capability.LICENSE_FILE}
+        assert n.capabilities & changes <= b.capabilities
         assert registry.get(str(network)).network_driver_id is None
 
 
@@ -179,5 +246,13 @@ def test_in_the_network_the_modem_gets_its_ssh_driver(tmp_path, monkeypatch):
                 net = devsvc.build_driver(s.get(Device, modem), default_registry())
             assert isinstance(net, NokiaSarSsh)
             assert net.target.management_address == "198.51.100.31"
+            # Its file can be loaded there (D-156): the network way first, then the cable.
+            with factory() as s:
+                ways = reach.paths(s.get(Device, modem), default_registry(),
+                                   need=Capability.CONFIGURATION_APPLY)
+            assert [(w.via, w.driver_id, w.console) for w in ways] == [
+                ("network", "ssh.nokia.sar", False), ("bench", "console.nokia.sar", True)]
+            paths = {p["via"]: p for p in out["connection"]["paths"]}
+            assert "supports_configuration_apply" in paths["network"]["capabilities"]
     finally:
         keyring.set_keyring(previous)

@@ -46,6 +46,7 @@ from undm.drivers.fortinet.policies import capture_hint as fortios_capture_hint
 from undm.drivers.fortinet.policies import path_verdict as fortios_path_verdict
 from undm.drivers.mock.lab import SimulatedDevice, default_lab
 from undm.drivers.nokia.flexi import RELOAD_NOTES as FLEXI_RELOAD_NOTES
+from undm.drivers.nokia.sar_files import RELOAD_NETWORK_NOTE as SAR_RELOAD_NETWORK_NOTE
 from undm.drivers.nokia.sar_files import RELOAD_NOTES as SAR_RELOAD_NOTES
 from undm.drivers.nokia.sar_files import file_addresses as sar_file_addresses
 from undm.drivers.nokia.sar_files import is_sros_configuration
@@ -442,6 +443,7 @@ class MockArubaOSSwitchDriver(MockDriver):
 
 class MockNokiaSarDriver(MockDriver):
     reload_notes = SAR_RELOAD_NOTES
+    reload_network_note = SAR_RELOAD_NETWORK_NOTE
     model = "SIM-SAR-Hmc"
     initial_os_version = "sim-20.5.R1"
     info = DriverInfo(

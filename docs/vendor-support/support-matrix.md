@@ -42,7 +42,9 @@ not yet run on hardware**.
 
 From this PC: Windows' `ping -n N -w 1000` and `tracert -d -h 20 -w 1000` (Microsoft's
 Windows Commands reference), when UNDM runs on Windows. `ssh.nokia.sar` reads the modem over
-SSH (`show system information`, `admin display-config`); applying is unsupported (D-127).
+SSH (`show system information`, `admin display-config`, D-127) and loads its file there line by
+line as over its console cable, except a file that moves the address UNDM reaches it at (D-156;
+not yet run on a modem).
 
 ## Console bootstrap (factory-default devices)
 | Family | Procedure | Status |

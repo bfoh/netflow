@@ -98,7 +98,7 @@ MAX_STAGING_STEPS = 8
 WEB_PIN_FACT = "web_certificate_sha256"
 
 # The way each kind of plan reaches its device (D-135): a bench-only kind, and the capability
-# the driver at that address needs (the modem's file is loaded over its console, not over SSH).
+# the driver at that address needs (a network driver that only reads is not used to load).
 # A new unit's first login and "Make room" (it frees the bench address) are bench work.
 _WAY: dict[str, tuple[reach.Via | None, Capability | None]] = {
     "configuration": (None, Capability.CONFIGURATION_APPLY),

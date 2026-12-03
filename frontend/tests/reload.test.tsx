@@ -123,7 +123,7 @@ describe('a new configuration on a staged device (D-144)', () => {
     expect(sent).toMatchObject({ device_ids: ['bb'], apply_mode: 'replace', config_versions: { bb: 'f1' }, credentials_after: { bb: 'c3' } });
   });
 
-  it('a 2930F says its untested TFTP caution; the modem says its console cable', async () => {
+  it('a 2930F says its untested TFTP caution; a modem read only at its network address says its console cable', async () => {
     const sw = device({ id: 'sw', name: 'abc-BhDmz-1', manufacturer: 'Aruba', model: '2930F', category: 'switch',
       role: 'Aruba 2930F (OOBM port 2)', driver_id: 'ssh.aruba.aos_switch', network_address: null });
     mockApi({ '/devices/sw': sw, '/projects/p1': project, '/policy': writesOn, '/devices/sw/configs': [],
@@ -137,6 +137,38 @@ describe('a new configuration on a staged device (D-144)', () => {
     mockApi({ '/devices/m1': modem, '/projects/p1': project, '/policy': writesOn, '/devices/m1/configs': [], '/drivers': [] });
     renderAt('/devices/m1/reload');
     expect(await screen.findByText(/its file goes over its console cable, so connect the cable to this PC/)).toBeInTheDocument();
+  });
+
+  it('the modem: its network address first over SSH, or its console cable only (D-156)', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const way = (via: 'network' | 'bench', over: object) => ({ via, address: '', port: null, driver_id: '', console: false,
+      problem: null, capabilities: [], ...over });
+    const modem = device({ id: 'm1', name: 'abc-modem-1', manufacturer: 'Nokia', model: '7705 SAR-Hmc', category: 'router',
+      role: 'Nokia 7705 SAR-Hmc (modem)', driver_id: 'console.nokia.sar', network_address: '198.51.100.7', management_address: '',
+      capabilities: ['supports_serial_console', 'supports_configuration_apply'],
+      connection: { via: 'network', address: '198.51.100.7', port: null, driver_id: 'ssh.nokia.sar', problem: null,
+        capabilities: ['supports_ssh', 'supports_configuration_apply'], paths: [
+          way('network', { address: '198.51.100.7', driver_id: 'ssh.nokia.sar', capabilities: ['supports_ssh', 'supports_configuration_apply'] }),
+          way('bench', { driver_id: 'console.nokia.sar', console: true, capabilities: ['supports_serial_console', 'supports_configuration_apply'] }),
+        ] } });
+    mockApi({ '/devices/m1': modem, '/projects/p1': project, '/policy': writesOn, '/devices/m1/configs': [],
+      '/drivers': [driver('console.nokia.sar', ['Its file is loaded over its console cable or over SSH.'],
+        'Over SSH, UNDM refuses a file that gives the interface it reaches the modem through another address.')] });
+    const view = renderAt('/devices/m1/reload');
+    expect(await screen.findByText(/UNDM tries its network address \(198.51.100.7\) first, over SSH/)).toBeInTheDocument();
+    expect(screen.getByText(/Otherwise UNDM uses its console cable, if it is connected to this PC/)).toBeInTheDocument();
+    expect(screen.getByText(/refuses a file that gives the interface it reaches the modem through another address/)).toBeInTheDocument();
+    expect(screen.queryByText(/is read only/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Console cable only/ }));
+    expect(await screen.findByText(/UNDM uses its console cable and nothing else/)).toBeInTheDocument();
+    view.unmount();
+    // A network driver that only reads: nothing to choose, its file goes over the cable.
+    const reads = { ...modem, connection: { ...modem.connection!, paths: modem.connection!.paths!.map((p) =>
+      p.via === 'network' ? { ...p, capabilities: ['supports_ssh'] } : p) } };
+    mockApi({ '/devices/m1': reads, '/projects/p1': project, '/policy': writesOn, '/devices/m1/configs': [], '/drivers': [] });
+    renderAt('/devices/m1/reload');
+    expect(await screen.findByText(/is read only: its file goes over its console cable/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Console cable only/ })).not.toBeInTheDocument();
   });
 
   it('the BBU: download, load it in its portal, then record it again in order', async () => {

@@ -296,7 +296,7 @@ def test_where_a_plan_runs_is_kept_and_shown(env):
     assert made and made[0]["details"]["via"] == "bench"
 
 
-def test_the_modem_is_read_over_ssh_in_the_network_and_loaded_over_its_console(env):
+def test_the_modem_is_reached_over_ssh_in_the_network_and_loaded_there_or_over_its_console(env):
     c, factory = env
     pid = c.post("/api/projects", json={"name": "Practice B009"}).json()["id"]
     modem = c.post(f"/api/projects/{pid}/devices", json={
@@ -312,7 +312,8 @@ def test_the_modem_is_read_over_ssh_in_the_network_and_loaded_over_its_console(e
         assert [(r.via, r.driver_id, r.console) for r in ways] == [
             ("network", "ssh.nokia.sar", False), ("bench", "console.nokia.sar", True)]
         loads = reach.paths(device, registry, need=Capability.CONFIGURATION_APPLY)
-        assert [(r.via, r.console) for r in loads] == [("bench", True)]
+        # D-156: its file is loaded over SSH at its network address too, the cable after it.
+        assert [(r.via, r.console) for r in loads] == [("network", False), ("bench", True)]
 
 
 def test_plans_console_setup_and_guided_steps_work_with_a_network_address(env):

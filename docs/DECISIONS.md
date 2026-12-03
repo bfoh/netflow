@@ -2967,3 +2967,31 @@ contains `https://`.
   (Q-73).
 - This is the first configuration load at a network address through the switch's web page. The
   driver stays experimental. The firmware path through the web page is not yet run on the bench.
+
+### D-156 The modem's file loaded over SSH at its network address (2026-12-03, v122)
+
+**Asked:** load the modem's configuration over the network, as the Black Box's now is. The
+product owner chose: over SSH, UNDM loads only a file that keeps the address UNDM reaches the
+modem at, and its current login; otherwise it says to use the console cable.
+
+**Decision.**
+- `ssh.nokia.sar` (D-127) now loads the file. It is the console load (D-116), unchanged, over
+  the SSH session: the file's lines one at a time, a stop at the first refused line (nothing
+  saved), `admin save` (must answer "Completed."), then a new login with the modem's login and
+  a check of its system name and "Changes Since Last Save: No". Merge only.
+- Before anything is sent, a file is refused over SSH when one of its interfaces gets another
+  address in the network of the address UNDM reaches the modem at. That line would end the
+  session halfway through the load, with part of the file applied and nothing saved. The
+  message names the file line and says to load it over its console cable.
+- The login rules of the console load stay: the template's password slot takes the login's
+  password; a password written in the file must be the login's password.
+- A network driver may change only what its bench driver changes (contract test).
+- At the network address the modem counts as a production device (D-135): the plan needs
+  Plans on production devices and Real-device changes.
+- **Where it runs** (D-146) offers the modem "Network address first" (over SSH, else its
+  console cable) or "Console cable only". The live-site line says the same, with the modem's
+  note. The choice is shown when the driver at the network address can do what the plan needs.
+
+**Not yet run on a modem.** What SSH does with a long load (an idle or session timeout, a slower
+answer per line) is not known (Q-74). The file check reads only `interface "…"` / `address
+a.b.c.d/nn` lines; a line that shuts the interface down or changes its route is not detected.

@@ -128,8 +128,9 @@ def inspect_sros_file(text: str) -> ConfigFileReport | None:
         return None
     plan = plan_load(text)
     notes = [
-        f"UNDM sends its {len(plan.lines)} configuration lines over the console one at a time "
-        "and stops at the first line the modem refuses; nothing is saved then.",
+        f"UNDM sends its {len(plan.lines)} configuration lines one at a time (over the console "
+        "cable, or over SSH at its network address) and stops at the first line the modem "
+        "refuses; nothing is saved then.",
         "Not sent: " + ", ".join(f"{n} {what}" for what, n in (
             ("comment line(s)", plan.skipped["comment"]), ("echo line(s)", plan.skipped["echo"]),
             ("'admin save'", plan.skipped["save"])) if n)
@@ -149,14 +150,21 @@ def inspect_sros_file(text: str) -> ConfigFileReport | None:
         facts["system name"] = plan.system_name
     return ConfigFileReport(
         file_type="cli_script",
-        summary="Nokia SR OS configuration (7705 SAR, classic CLI), loaded over the console",
+        summary="Nokia SR OS configuration (7705 SAR, classic CLI), loaded line by line",
         apply_mode=ApplyMode.MERGE, facts=facts, notes=tuple(notes), problems=tuple(problems))
 
 
 #: Loading a new configuration on a configured 7705 SAR-Hmc (D-116, D-127, D-144).
 RELOAD_NOTES = (
-    "Its file is loaded over its console cable (its network address is read only): connect "
-    "the cable to the COM port saved on its device page. Lines are added to its configuration; "
-    "lines missing from the file are not removed.",
+    "Its file is loaded over its console cable (the serial port saved on its device page) or, "
+    "once it is in the network, over SSH at its network address. Lines are added to its "
+    "configuration; lines missing from the file are not removed.",
     "Not yet tried over an earlier load: the bench load was on a freshly set-up modem.",
 )
+
+#: At its network address, over SSH (D-156).
+RELOAD_NETWORK_NOTE = (
+    "Not yet tried over SSH on a modem. Over SSH, UNDM refuses a file that gives the interface "
+    "it reaches the modem through another address in that network: that line would end the "
+    "session halfway. Load such a file over its console cable (Where it runs: Console cable "
+    "only).")

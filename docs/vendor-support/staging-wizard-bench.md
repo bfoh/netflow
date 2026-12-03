@@ -44,6 +44,56 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v122: the modem's file over SSH at its network address (D-156)
+1. Run the updater; restart the backend (no database change).
+2. This PC on a port of the BFW; the modem's device page → **⋯** → **Load a new
+   configuration…** → its file → **Where it runs: Network address first** (over SSH). Plans on
+   production devices must be on (Settings → Safety).
+3. UNDM checks the file first. If one of its interfaces gets another address in the network of
+   the address UNDM reaches the modem at, the plan is refused before anything is sent: load that
+   file with **Console cable only** instead.
+4. The run sends the file's lines one at a time, then `admin save`, then logs in again and
+   checks the system name and that nothing is unsaved (about a minute on the console).
+5. Please send the plan's events, whether it passes or stops (Q-74).
+
+## The 2930F at its network address: what UNDM needs first (Q-75)
+The firmware and file over SFTP are not built yet: HPE's page with the switch's SFTP paths could
+not be read from here. Either paste HPE's "Using SCP and SFTP" section (2930F Management and
+Configuration Guide), or, on a staged switch, list them (this reads only):
+```
+sftp <its login>@<its network address>
+ls /
+ls /os
+ls /cfg
+bye
+```
+Send what it prints (names only; no passwords are shown).
+
+## The FortiGate at its network address: license, firmware and files with what is built
+Nothing new is built for this: the plans that already exist run at the FortiGate's network
+address (Where it runs: Network address first). The FortiGate fetches each file from this PC
+over TFTP, as on the bench. This PC is on a port of the FortiGate itself (it is the BFW), not
+on its mgmt port.
+1. Settings → Safety: Real-device changes and **Plans on production devices** on; for the
+   firmware also Real-device firmware. At its network address the FortiGate counts as a
+   production device.
+2. **License first** (it changes no address): its menu **⋯ → Load license…** → the file →
+   Where it runs: **Network address first**. The unit fetches the file and restarts; UNDM waits
+   until it answers again. Send the plan's events.
+3. **Firmware**: Firmware → Make an upgrade plan → the approved image, the FortiGate → **Network
+   address first**. The unit fetches the image, installs it and restarts by itself. Send the
+   plan's events.
+4. **A new configuration last**, only where the site may be cut off: its menu **⋯ → Load a new
+   configuration…** → base and site files → **Network address first**. After the base restore
+   only the mgmt port has an address (192.168.1.99): UNDM loses the FortiGate at its network
+   address, and every device behind it, until the site file is back. If the plan stops after
+   the base step, connect this PC to its mgmt port and make the plan again with **Bench address
+   only**.
+5. If the unit takes no file, the plan's message says whether a request reached this PC and
+   what this PC's firewall and the BFW's files say (D-146, D-147). Send it. A transfer over SSH
+   (SCP) is built only for a step that fails this way, and only after Fortinet's documentation
+   for it has been read.
+
 ## Seen with v121 (14:05 UTC): the Black Box's configuration load through its web page works
 The switch listed its files and took the file ("Upload successfully completed."). It restarted
 with `reload cold`, and the check found its name and 190 of the file's 192 lines.

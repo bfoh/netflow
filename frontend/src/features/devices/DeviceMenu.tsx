@@ -161,7 +161,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
             that loads it, and opens the plan: check it, approve and run. The unit fetches the file from this PC and restarts with
             it; UNDM waits until it answers again.</Text>
           <FileInput label="License file" placeholder="Choose the .lic file" value={licenseFile} onChange={setLicenseFile} clearable />
-          <WhereItRuns devices={[device]} value={licenseVia} onChange={setLicenseVia} />
+          <WhereItRuns devices={[device]} value={licenseVia} onChange={setLicenseVia} need="supports_license_file" />
           {real && <Notice kind="caution" compact>Experimental: this way of loading a license has not been run on a FortiGate yet. Afterwards,
             check the license status on its web page (System → FortiGuard).</Notice>}
           <SafetyHint real={real} />
