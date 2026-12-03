@@ -205,6 +205,35 @@ describe('device menu, tree and watch (D-099)', () => {
   });
 });
 
+describe('a Black Box web certificate (D-150)', () => {
+  it('is forgotten from the device menu, after a confirmation', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const bb = device({ id: 'bb', name: 'lab-bb', model: 'LIG1014A', driver_id: 'ssh.blackbox.lig1014a',
+      observed_facts: { web_certificate_sha256: 'ab'.repeat(32) }, capabilities: ['supports_ssh'] });
+    const calls = mockApi({ '/projects/p1': project, '/projects/p1/devices': [bb], '/policy': writesOn,
+      '/devices/bb/web-certificate/forget': { device_id: 'bb', status: 'forgotten' } });
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-bb' }));
+    await userEvent.click(await screen.findByText('Forget its web certificate…'));
+    const dialog = await screen.findByRole('dialog', { name: "Forget lab-bb's web certificate?" });
+    expect(within(dialog).getByText(/abababababababab…/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Forget it' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/devices/bb/web-certificate/forget')).toBe(true));
+  });
+
+  it('is not offered when none is kept', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const bb = device({ id: 'bb', name: 'lab-bb', model: 'LIG1014A', driver_id: 'ssh.blackbox.lig1014a', capabilities: ['supports_ssh'] });
+    mockApi({ '/projects/p1': project, '/projects/p1/devices': [bb], '/policy': writesOn });
+    renderAt('/systems/p1');
+    const table = await screen.findByRole('table');
+    await userEvent.click(await within(table).findByRole('button', { name: 'Actions for lab-bb' }));
+    expect(await screen.findByText('Back up now')).toBeInTheDocument();
+    expect(screen.queryByText('Forget its web certificate…')).not.toBeInTheDocument();
+  });
+});
+
 describe('the device page copies its addresses (D-145)', () => {
   it('a copy button next to the bench address and the network address', async () => {
     mockApi({ '/devices/sw': { ...sw, network_address: '198.51.100.11' }, '/projects/p1': project });

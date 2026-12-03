@@ -224,6 +224,9 @@ export const api = {
     form.append('file', file);
     return request<{ id: string; filename: string; sha256: string }>('POST', `/devices/${id}/license`, form);
   },
+  /** Forget the web certificate kept for a device's uploads through its web page (D-150). */
+  forgetWebCertificate: (id: string) =>
+    request<{ device_id: string; status: string }>('POST', `/devices/${id}/web-certificate/forget`),
   licensePlan: (id: string, versionId: string, via?: Via | null) =>
     request<Deployment>('POST', `/devices/${id}/license-plan`, { version_id: versionId, ...(via ? { via } : {}) }),
   reachability: (pid: string) => request<Reachability[]>('GET', `/projects/${pid}/reachability`),

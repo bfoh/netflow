@@ -58,6 +58,9 @@ class Capability(StrEnum):
     # Says which documented management ports answer and what each presents first, and can
     # read the NETCONF <hello> with a login chosen by a person (D-130). Read-only.
     SERVICE_DISCOVERY = "supports_service_discovery"
+    # Takes its firmware and its file through its own web page, sent from this PC (D-150):
+    # used where the device cannot fetch them from this PC (at its network address).
+    WEB_FILE_UPLOAD = "supports_web_file_upload"
 
 
 # Capabilities an operation needs before a driver may be asked to perform it.
@@ -315,6 +318,13 @@ class DeviceDriver:
     secondary_check_note: ClassVar[str] = "Check its firmware banks on the device"
     # The device restarts to write its secondary bank (a second upgrade, D-110).
     secondary_restarts: ClassVar[bool] = False
+    # How a file reaches the device for a job (D-150): "tftp" (it fetches it from this PC) or
+    # "web" (this PC sends it through its web page). Set by the service per run.
+    file_transport: str = "tftp"
+    # Its web page's certificate (SHA-256, hex): the one seen first (set by the service), and
+    # the one seen in this run (read by the service afterwards).
+    web_pin: str | None = None
+    web_seen_pin: str | None = None
     # What to know before loading a new configuration on a unit that is already configured,
     # e.g. on a live site (D-144): only what the vendor docs or the bench showed.
     reload_notes: ClassVar[tuple[str, ...]] = ()

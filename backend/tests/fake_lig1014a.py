@@ -228,6 +228,18 @@ class FakeLig1014A:
         else:
             self._out += self.prompt_text()
 
+    def web_image(self, data: bytes) -> None:
+        """An image sent through its web page (D-150): written, then the switch restarts by
+        itself, as after a TFTP upgrade (synthetic)."""
+        if not data.startswith(IMAGE_HEADER):
+            return
+        new = data[len(IMAGE_HEADER):].split(b"\n", 1)[0].decode()
+        self.fetched.append("(web page)")
+        self.alternate, self.version = self.version, new
+        self.restarts += 1
+        self._down = self.down_for_connects
+        self._closing = True
+
     def _restart(self) -> None:
         self.restarts += 1
         self._down = self.down_for_connects

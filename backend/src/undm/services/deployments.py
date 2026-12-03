@@ -94,6 +94,8 @@ def state_words(state: str) -> str:
 
 
 MAX_STAGING_STEPS = 8
+# Where a device's web certificate, as first seen, is kept (D-150).
+WEB_PIN_FACT = "web_certificate_sha256"
 
 # The way each kind of plan reaches its device (D-135): a bench-only kind, and the capability
 # the driver at that address needs (the modem's file is loaded over its console, not over SSH).
@@ -247,6 +249,33 @@ class DeploymentService:
             explain=self._check_lines,
         )
 
+    def _keep_web_pins(self, dep: Deployment, actor: str) -> None:
+        """The web certificate a device showed first is kept for it (D-150); a different one
+        is refused by the driver before it sends the login."""
+        for t in dep.targets:
+            seen = t.driver.web_seen_pin
+            device = self.s.get(Device, t.device_id)
+            if not seen or device is None or (device.observed_facts or {}).get(WEB_PIN_FACT):
+                continue
+            device.observed_facts = {**(device.observed_facts or {}), WEB_PIN_FACT: seen}
+            audit.record(self.s, actor, "device.web_certificate_pinned", "device", device.id,
+                         details={"sha256": seen})
+
+    def forget_web_pin(self, device_id: str, actor: str) -> Device:
+        """A person's decision (e.g. the unit was replaced): the next connection to its web
+        page pins the certificate it shows then (D-150)."""
+        device = self.s.get(Device, device_id)
+        if device is None:
+            raise NotFoundError("Device not found")
+        before = (device.observed_facts or {}).get(WEB_PIN_FACT)
+        if not before:
+            raise ConflictError(f"UNDM keeps no web certificate for {device.name}")
+        device.observed_facts = {k: v for k, v in (device.observed_facts or {}).items()
+                                 if k != WEB_PIN_FACT}
+        audit.record(self.s, actor, "device.web_certificate_forgotten", "device", device.id,
+                     details={"sha256": before})
+        return device
+
     def _check_lines(self, t: DeploymentTarget) -> list[tuple[str, str]]:
         """What this PC's firewall and the BFW's files say about a device's file request that
         did not arrive (D-147); read only. Called by the orchestrator during the run (D-149)."""
@@ -274,6 +303,11 @@ class DeploymentService:
             serial = (device.observed_facts or {}).get("serial_number")
             driver, where = self._driver(device, rec.kind, rec.dry_run, _chosen(rec.via_choice))
             t.via, t.address = where.via, where.address or None  # where it runs (D-146)
+            if where.via == "network" and Capability.WEB_FILE_UPLOAD in driver.capabilities():
+                # At its network address the device cannot fetch from this PC through the BFW:
+                # its own web page takes the file instead (D-150). Its certificate as first seen.
+                driver.file_transport = "web"
+                driver.web_pin = (device.observed_facts or {}).get(WEB_PIN_FACT)
             dt = DeploymentTarget(device.id, device.name, driver, text,
                                   expected_serial=serial, via=where.via)
             dt.state = TargetState(t.state)
@@ -1117,6 +1151,7 @@ class DeploymentService:
         mode = ApplyMode(rec.apply_mode)
         needs_files = not rec.dry_run and any(
             not t.driver.info.simulated and t.driver.needs_file_server(rec.kind, mode)
+            and t.driver.file_transport != "web"  # sent through its web page (D-150)
             for t in dep.targets)
         with ExitStack() as stack:
             if needs_files:
@@ -1178,6 +1213,7 @@ class DeploymentService:
         finally:
             self._sync(rec, dep)
             self._record_backups_and_status(rec, dep, actor)
+            self._keep_web_pins(dep, actor)
             self._unlock_devices(rec)
             audit.record(self.s, actor, "deployment.execute", "deployment", rec.id, rec.state,
                          {"dry_run": rec.dry_run})

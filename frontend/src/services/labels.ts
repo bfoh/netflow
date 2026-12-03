@@ -196,6 +196,7 @@ export const CAPABILITIES: Record<string, string> = {
   supports_guided_staging: 'Staged by hand in its portal, step by step in UNDM',
   supports_license_file: 'Load a license file',
   supports_service_discovery: 'Find its management services',
+  supports_web_file_upload: 'Firmware and file through its web page (at its network address)',
 };
 
 export function capabilityLabel(cap: string): string {
@@ -222,6 +223,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   'device.rename_skipped': 'Device not renamed (name in use)', 'device.renamed': 'Device renamed',
   'device.session_opened': 'SSH or console window opened', 'device.update': 'Device edited',
   'device.network_address_set': 'Network address set',
+  'device.web_certificate_pinned': 'Web certificate kept (first seen)', 'device.web_certificate_forgotten': 'Web certificate forgotten',
   'device.get_facts': 'Information read', 'device.check_reachability': 'Connection tested',
   'device.get_running_configuration': 'Configuration read', 'device.backup_configuration': 'Backed up',
   'device.get_firmware_information': 'Firmware read',

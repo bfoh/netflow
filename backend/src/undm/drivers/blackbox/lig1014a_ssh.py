@@ -53,6 +53,7 @@ from undm.drivers.base import (
 )
 from undm.drivers.blackbox.config_files import RELOAD_NOTES as BLACKBOX_RELOAD_NOTES
 from undm.drivers.blackbox.config_files import blackbox_file_addresses, inspect_blackbox_config
+from undm.drivers.blackbox.web import LigWebClient, WebAnswer, WebError
 from undm.drivers.ssh import base as ssh_base
 from undm.drivers.ssh.base import SshCliDriver
 from undm.security.redaction import redact_text
@@ -100,6 +101,9 @@ class BlackBoxLig1014aSsh(SshCliDriver):
     command_quiet: ClassVar[float] = 20.0
     # How long the switch may take to make its first request for an image (D-146).
     first_request_wait: ClassVar[float] = 60.0
+    # Its web page (D-150): port, and how long an upload may take to be answered.
+    web_port: ClassVar[int] = 443
+    web_upload_timeout: ClassVar[float] = 600.0
     info = DriverInfo(
         driver_id="ssh.blackbox.lig1014a",
         vendor="Black Box",
@@ -112,7 +116,8 @@ class BlackBoxLig1014aSsh(SshCliDriver):
                                 Capability.CONFIGURATION_APPLY,
                                 Capability.CONFIGURATION_REPLACE,
                                 Capability.FIRMWARE_UPGRADE, Capability.REBOOT,
-                                Capability.RESTART, Capability.FIRMWARE_SECONDARY_IMAGE}),
+                                Capability.RESTART, Capability.FIRMWARE_SECONDARY_IMAGE,
+                                Capability.WEB_FILE_UPLOAD}),
         maturity=DriverMaturity.EXPERIMENTAL,
         transport="ssh",
         notes=(
@@ -136,6 +141,11 @@ class BlackBoxLig1014aSsh(SshCliDriver):
             "on the bench, 2026-11-24/26). 'Also the backup slot' runs the same upgrade a "
             "second time, which fills the other bank; UNDM then checks that both banks show "
             "the version. Not yet run on hardware.",
+            "At its network address (D-150, EXPERIMENTAL): the firmware and the file go "
+            "through its own web page (HTTPS, HTTP Basic login, the forms its pages post, read "
+            "from their source on the bench), since TFTP from the switch to this PC is blocked "
+            "there. Its web certificate is pinned on first use. A person's upload there worked "
+            "(2026-12-03); UNDM's own not yet run on hardware.",
         ),
     )
 
@@ -276,6 +286,8 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         op = Op.STAGE_FIRMWARE
         if r := self._need(op):
             return r
+        if self.file_transport == "web":
+            return self._stage_firmware_web(image)
         files = self.file_server
         if files is None:
             return OperationResult.failed(op, "No file server is available for this job")
@@ -374,6 +386,55 @@ class BlackBoxLig1014aSsh(SshCliDriver):
             op, {"bytes": transfer.bytes_sent, "notes": notes},
             f"the switch fetched the image ({transfer.bytes_sent} bytes) and {how}")
 
+    def _web(self) -> LigWebClient:
+        return LigWebClient(self.target.management_address, self._credentials,
+                            port=self.web_port, pin=self.web_pin)
+
+    def _web_failed(self, op: DeviceOperation, what: str, err: WebError,
+                    client: LigWebClient | None) -> OperationResult:
+        if client is not None:
+            self.web_seen_pin = client.seen
+        sent = "It may have taken part of it; check it." if err.sent else "Nothing was changed."
+        return OperationResult.failed(
+            op, f"The switch's web page did not take {what}: {redact_text(str(err))}. {sent}",
+            {"device_output": "", "unchanged": not err.sent, "web": True})
+
+    def _stage_firmware_web(self, image: FirmwareImageRef) -> OperationResult:
+        """Through its web page (D-150): its 'Software Upload' form, then the restart the
+        switch starts by itself after writing the image (as after a TFTP upgrade)."""
+        op = Op.STAGE_FIRMWARE
+        try:
+            data = Path(image.local_path).read_bytes()
+        except OSError as e:
+            return self._fail(op, e)
+        client: LigWebClient | None = None
+        try:
+            client = self._web()
+            answer = client.upload_firmware(data, image.filename, self.web_upload_timeout)
+        except WebError as e:
+            return self._web_failed(op, "the image", e, client)
+        self.web_seen_pin = client.seen
+        notes = [f"switch (web page): {answer.text[:300]}"] if answer.text else []
+        diagnostics: dict[str, object] = {"device_output": answer.text, "web": True}
+        if _WEB_COMPLAINT.search(answer.text):
+            return OperationResult.failed(
+                op, f"The switch's web page answered: \"{answer.text[:200]}\". UNDM does not "
+                    "restart it; check it.", diagnostics)
+        after = self._await_restart()
+        if not after:
+            slots = self.get_firmware_information()
+            state = (f"active {slots.data['running']}, alternate "
+                     f"{slots.data.get('alternate') or '?'}" if slots.ok else "unknown")
+            return OperationResult.failed(
+                op, "The switch took the image through its web page but did not restart within "
+                    f"{self.restart_grace:.0f} s (images: {state}). UNDM does not swap images "
+                    "or restart it; its answer is below.", diagnostics)
+        self._restarting = True
+        self.disconnect()
+        return OperationResult.success(
+            op, {"bytes": len(data), "notes": notes},
+            f"the switch took the image ({len(data)} bytes) through its web page and {after}")
+
     def _await_restart(self) -> str:
         """After a clean return to the prompt: wait for a restart the switch starts by
         itself (session closed, or SSH port down). Empty if none within restart_grace."""
@@ -430,6 +491,10 @@ class BlackBoxLig1014aSsh(SshCliDriver):
     def restart_notice(self, mode: ApplyMode) -> str | None:
         if mode is not ApplyMode.REPLACE:
             return None
+        if self.file_transport == "web":
+            return ("loading the file: UNDM sends it through the switch's web page into its "
+                    "startup configuration, then restarts it ('reload cold'). Expect a few "
+                    "minutes without answers; UNDM continues by itself")
         return ("loading the file: the switch fetches it from this PC into its startup "
                 "configuration and restarts with it ('reload cold'). Expect a few minutes "
                 "without answers; UNDM continues by itself")
@@ -446,6 +511,8 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         if report.file_type != "full_config" or report.facts.get("ports") is None:
             return OperationResult.failed(
                 op, "Replace mode needs a complete LIG1014A configuration file (CLI text)")
+        if self.file_transport == "web":
+            return self._apply_web(config)
         files = self.file_server
         if files is None:
             return OperationResult.failed(op, "No file server is available for this job")
@@ -519,6 +586,13 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         if saved and int(saved.group(1)) != transfer.size:
             notes.append(f"the switch saved {saved.group(1)} bytes; UNDM sent "
                          f"{transfer.size} (it may store the file in its own form)")
+        return self._reload_with_file(
+            op, notes, f"the switch fetched the file ({transfer.bytes_sent} bytes) into its "
+                       "startup configuration")
+
+    def _reload_with_file(self, op: DeviceOperation, notes: list[str],
+                          loaded: str) -> OperationResult:
+        """'reload cold' once the file is in the startup configuration (TFTP or web page)."""
         # 'reload cold' asks nothing: "% Cold reload in progress, please stand by." and the
         # session closes (bench, factory unit, 2026-11-24).
         # The prompt can still appear after that line (bench): it does not end the step.
@@ -534,8 +608,38 @@ class BlackBoxLig1014aSsh(SshCliDriver):
         self.disconnect()
         return OperationResult.success(
             op, {"restarting": True, "notes": notes},
-            f"the switch fetched the file ({transfer.bytes_sent} bytes) into its startup "
-            "configuration and is restarting with it ('reload cold')")
+            f"{loaded} and is restarting with it ('reload cold')")
+
+    def _apply_web(self, config: str) -> OperationResult:
+        """Through its web page (D-150): 'Upload Configuration' into its startup-config
+        (replace, no syntax check), then 'reload cold' over SSH as after a TFTP load. The
+        proof is the check after the restart (its name and the file's lines)."""
+        op = Op.APPLY_CONFIGURATION
+        name = f"undm-{hashlib.sha256(config.encode()).hexdigest()[:10]}.txt"
+        client: LigWebClient | None = None
+        try:
+            client = self._web()
+            offered = client.file_list()
+            if "startup-config" not in offered:
+                self.web_seen_pin = client.seen
+                return OperationResult.failed(
+                    op, "The switch's web page offers no startup-config to upload to (it lists "
+                        f"{', '.join(offered) or 'nothing'}). Nothing was changed.",
+                    {"device_output": "", "unchanged": True, "web": True})
+            answer: WebAnswer = client.upload_config(config, "startup-config", name,
+                                                     self.web_upload_timeout)
+        except WebError as e:
+            return self._web_failed(op, "the file", e, client)
+        self.web_seen_pin = client.seen
+        notes = [f"switch (web page): {answer.text[:300]}"] if answer.text else []
+        if _WEB_COMPLAINT.search(answer.text):
+            return OperationResult.failed(
+                op, f"The switch's web page answered: \"{answer.text[:200]}\". It was not "
+                    "restarted; its startup configuration may be unchanged.",
+                {"device_output": answer.text, "web": True})
+        return self._reload_with_file(
+            op, notes, f"the switch took the file ({len(config.encode())} bytes) into its "
+                       "startup configuration through its web page")
 
     def save_configuration(self) -> OperationResult:
         return OperationResult.success(
@@ -574,6 +678,9 @@ class BlackBoxLig1014aSsh(SshCliDriver):
 
 
 _RELOADING = r"Cold reload in progress"
+# Words in the web page's answer to an upload that mean it was not taken. Its answer text is
+# not yet seen on the bench (Q-72); UNDM relies on its own checks after the restart.
+_WEB_COMPLAINT = re.compile(r"\b(error|fail(ed|ure)?|invalid|not allowed|denied)\b", re.I)
 # 'vlan 168,222,1001,1006' (file) may be shown in another form, e.g. with VLAN 1 or as a
 # range (bench, 2026-11-24: the line was not shown as written): compared as sets of VLANs.
 _VLAN_LIST = re.compile(r"^vlan [0-9][0-9,\- ]*$")

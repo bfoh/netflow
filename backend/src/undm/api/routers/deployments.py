@@ -109,6 +109,14 @@ def create_deployment(project_id: str, body: DeploymentIn, session: SessionDep,
         credentials_after=body.credentials_after, via=body.via)
 
 
+@router.post("/api/devices/{device_id}/web-certificate/forget")
+def forget_web_certificate(device_id: str, svc: ServiceDep, actor: ActorDep) -> dict[str, str]:
+    """Forget the device's web certificate as first seen (D-150), e.g. after the unit was
+    replaced: the next upload through its web page keeps the one it shows then. Audited."""
+    device = svc.forget_web_pin(device_id, actor)
+    return {"device_id": device.id, "status": "forgotten"}
+
+
 @router.post("/api/devices/{device_id}/restart-plan", response_model=DeploymentOut,
              status_code=status.HTTP_201_CREATED)
 def create_restart_plan(device_id: str, session: SessionDep, svc: ServiceDep,

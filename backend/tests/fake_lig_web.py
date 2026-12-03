@@ -1,0 +1,131 @@
+"""A SYNTHETIC LIG1014A web page for tests (D-150): HTTPS on loopback with a certificate made
+here, HTTP Basic login, and the two upload forms as the switch's pages post them (Q-72). It
+records what it was sent and drives a FakeLig1014A, so the switch restarts after a firmware
+upload as the real one does. Its answer pages are invented: the real wording is not known."""
+
+from __future__ import annotations
+
+import base64
+import datetime
+import email.parser
+import email.policy
+import hashlib
+import http.server
+import ssl
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+
+def self_signed(directory: Path) -> tuple[Path, Path, str]:
+    """A certificate and key for 127.0.0.1, and the certificate's SHA-256 (hex)."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "abc-switch")])
+    now = datetime.datetime(2017, 1, 1, tzinfo=datetime.UTC)  # its clock is not set
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=3650))
+            .sign(key, hashes.SHA256()))
+    cert_path, key_path = directory / "web.crt", directory / "web.key"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM,
+                                           serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption()))
+    der = cert.public_bytes(serialization.Encoding.DER)
+    return cert_path, key_path, hashlib.sha256(der).hexdigest()
+
+
+@dataclass
+class Received:
+    method: str
+    path: str
+    authorized: bool
+    fields: dict[str, bytes] = field(default_factory=dict)
+    filenames: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class FakeLigWeb:
+    switch: object  # FakeLig1014A
+    username: str
+    password: str
+    directory: Path
+    host: str = "127.0.0.1"
+    file_list: str = "OK*startup-config*running-config*"
+    config_answer: str = "<html><body><h1>Upload Configuration</h1><p>Done</p></body></html>"
+    firmware_answer: str = ("<html><body><h1>Firmware update in progress</h1><p>The uploaded "
+                            "firmware image is being transferred to flash.</p></body></html>")
+    received: list[Received] = field(default_factory=list)
+    fingerprint: str = ""
+    _server: http.server.ThreadingHTTPServer | None = None
+
+    def start(self) -> int:
+        cert, key, self.fingerprint = self_signed(self.directory)
+        web = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args: object) -> None:  # quiet
+                return
+
+            def _authorized(self) -> bool:
+                token = base64.b64encode(f"{web.username}:{web.password}".encode()).decode()
+                return self.headers.get("Authorization") == f"Basic {token}"
+
+            def _send(self, status: int, body: str, ctype: str = "text/html") -> None:
+                data = body.encode("iso-8859-1")
+                self.send_response(status)
+                if status == 401:
+                    self.send_header("WWW-Authenticate", 'Basic realm="switch"')
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:  # noqa: N802
+                ok = self._authorized()
+                web.received.append(Received("GET", self.path, ok))
+                if not ok:
+                    return self._send(401, "Unauthorized")
+                if self.path == "/config/icfg_conf_get_file_list?op=upload":
+                    return self._send(200, web.file_list, "text/plain")
+                return self._send(200, "<html><body></body></html>")
+
+            def do_POST(self) -> None:  # noqa: N802
+                ok = self._authorized()
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                rec = Received("POST", self.path, ok)
+                message = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+                    f"Content-Type: {self.headers.get('Content-Type')}\r\n\r\n".encode() + body)
+                for part in message.iter_parts():
+                    name = part.get_param("name", header="content-disposition")
+                    rec.fields[str(name)] = part.get_payload(decode=True) or b""
+                    if part.get_filename():
+                        rec.filenames[str(name)] = str(part.get_filename())
+                web.received.append(rec)
+                if not ok:
+                    return self._send(401, "Unauthorized")
+                if self.path == "/config/firmware":
+                    web.switch.web_image(rec.fields.get("firmware", b""))  # type: ignore[attr-defined]
+                    return self._send(200, web.firmware_answer)
+                if self.path == "/config/icfg_conf_upload":
+                    web.switch.startup = rec.fields.get("source_file", b"").decode()  # type: ignore[attr-defined]
+                    return self._send(200, web.config_answer)
+                return self._send(404, "Not found")
+
+        server = http.server.ThreadingHTTPServer((self.host, 0), Handler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        self._server = server
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return int(server.server_address[1])
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()

@@ -2,13 +2,14 @@ import { ActionIcon, Button, FileInput, Group, Menu, Modal, Stack, Table, Text }
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconCertificate, IconClipboard, IconDots, IconDownload, IconExternalLink, IconFileText, IconInfoCircle, IconListSearch, IconPlugConnected,
-  IconPower, IconRocket, IconTerminal, IconTerminal2, IconTrash, IconWaveSine, IconWorld, IconEdit } from '@tabler/icons-react';
+  IconPower, IconRocket, IconShieldX, IconTerminal, IconTerminal2, IconTrash, IconWaveSine, IconWorld, IconEdit } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { DialogError } from '../../components/ConfirmDialog';
 import { Notice } from '../../components/Notice';
 import { useAction, useConfigs, usePolicy } from '../../hooks/queries';
+import { useConfirm } from '../../hooks/useConfirm';
 import { handedOutUrl, latestFile, stagedByHand } from '../files/fileWords';
 import { SafetyHint } from '../../components/SafetyHint';
 import { api, sshOpened } from '../../services/api';
@@ -55,6 +56,11 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
   const ways = waysOf(device).filter((w) => w.address && !w.problem);
   const [info, setInfo] = useState<Device | null>(null);
   const [restartOpen, restart] = useDisclosure();
+  // Its web page's certificate as first seen, kept for an upload through it (D-150).
+  const webPin = (device.observed_facts as Record<string, unknown> | null)?.web_certificate_sha256;
+  const forgetPin = useAction(() => api.forgetWebCertificate(device.id),
+    `${device.name}: its web certificate is forgotten; the next upload keeps the one it shows then.`);
+  const [ask, confirmDialog] = useConfirm();
   // A restart or license plan of a real device needs Real-device changes: said, and turned on, in the dialog (D-142).
   const policy = usePolicy();
   const writesOff = real && !!policy.data && !policy.data.enable_real_device_writes;
@@ -112,6 +118,12 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
             Find its management services…</Menu.Item>}
           <Menu.Item component={Link} to={paths.device(device.id, 'troubleshoot')} leftSection={<IconWaveSine size={14} />}>Ping and traceroute…</Menu.Item>
           <Menu.Item leftSection={<IconFileText size={14} />} onClick={() => runOp('backup_configuration')}>Back up now</Menu.Item>
+          {typeof webPin === 'string' && <Menu.Item leftSection={<IconShieldX size={14} />} onClick={() => ask({
+            title: `Forget ${device.name}'s web certificate?`, confirmLabel: 'Forget it', color: 'orange',
+            message: <Text size="sm">UNDM sends files through this switch's web page only to the certificate it saw first
+              ({webPin.slice(0, 16)}…). Forget it only if the unit was replaced or its certificate renewed: the next upload
+              keeps the one it shows then.</Text>,
+            onConfirm: () => forgetPin.mutateAsync(undefined) })}>Forget its web certificate…</Menu.Item>}
           {stagedByHand(device) && <ScfMenuItem device={device} />}
           <Menu.Label>Changes the device (approved plan)</Menu.Label>
           {can(device, 'supports_restart') && <Menu.Item leftSection={<IconPower size={14} />} onClick={restart.open}>Restart…</Menu.Item>}
@@ -138,6 +150,7 @@ export function DeviceMenu({ device, onDelete, onEdit, size = 'md' }: {
       {consoleOpen && <ConsoleWindowDialog device={device} opened onClose={consoleWindow.close} />}
       {servicesOpen && <ServicesDialog device={device} opened onClose={servicesWindow.close} />}
 
+      {confirmDialog}
       <Modal opened={!!info} onClose={() => setInfo(null)} title={`Information · ${device.name}`}>
         {info && <DeviceInfo device={info} />}
       </Modal>

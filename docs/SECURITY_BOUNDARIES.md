@@ -44,6 +44,14 @@ person did not choose **Where it runs: Bench address only** (D-146). The server 
 each file only to the address UNDM reached the device at: a request from another address (e.g.
 translated by the BFW) is refused, recorded and named in the plan's message.
 
+**The Black Box's web page (D-150).** At its network address UNDM sends the LIG1014A its
+firmware and its file through the switch's own web page, over HTTPS, with the device's own login
+(HTTP Basic, as the switch's pages use it). The switch's certificate is self-signed and its clock
+is not set, so UNDM pins the certificate it saw first (SHA-256, kept on the device, audited) and
+refuses a different one before sending the login; a person can make UNDM forget it (audited). The
+login never appears in a message, event, log or the audit. Only the two upload forms the switch's
+own pages post are used (Q-72); nothing else on its web page is changed.
+
 A FortiGate full backup or a complete 2930F file is written to a private temporary file only
 for the moment of the transfer, under a neutral name, and deleted straight after.
 

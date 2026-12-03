@@ -44,6 +44,23 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v116: the Black Box through its web page at its network address (D-150)
+1. Run the updater; restart the backend (no database change). Refresh the browser.
+2. At its **network address** (Where it runs: Network address first), a Black Box plan now
+   sends the firmware or the file through the switch's **web page**, as you did by hand, with
+   its login. At the bench address it still uses TFTP.
+3. **Firmware:** Firmware → Make an upgrade plan → the Tetra switch, Where it runs: Network
+   address first. The switch writes the image and **restarts by itself**; UNDM waits, then
+   checks `show version`. "Also write the approved version into the backup slot" uploads a
+   second time (a second restart).
+4. **A new configuration:** its menu → Load a new configuration… → the file. UNDM puts it into
+   the switch's startup configuration through the web page, then restarts it (`reload cold`)
+   and checks its name and the file's lines.
+5. The first upload keeps the switch's web certificate (shown in the audit). If the unit is
+   replaced later, use **Forget its web certificate…** on its menu.
+6. This is the first time UNDM itself uses the web page: please send the plan's events (the
+   switch's answer to the upload is shown as "switch (web page): …").
+
 ## What is new in v115: the checks appear before the plan says Failed (D-149)
 1. Run the updater; restart the backend (no database change). Refresh the browser.
 2. A load at a network address whose file request does not arrive now shows "checking why: …"

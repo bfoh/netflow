@@ -2750,3 +2750,56 @@ file request did not arrive, it says "checking why: …" and records the check l
 run**, before the plan's final state: the page keeps refreshing and shows them as the latest step
 and on the device's row. A check that raises is one warning line; the plan still ends Failed. The
 step after the run is removed.
+
+### D-150 The Black Box takes its firmware and its file through its web page at its network address (2026-12-03, v116)
+
+**Bench:** at its network address, through the BFW, the Tetra switch never received a file by
+TFTP (it fetches from this PC; that direction is blocked, D-146 to D-149). The person uploaded the
+firmware through the switch's own web page from the same laptop, and it worked ("Firmware update
+in progress … The system will restart after the update"). That direction, this PC to the switch,
+is the one the BFW lets through, as for SSH.
+
+**What the switch's pages send** (their own source, read on the bench without uploading, Q-72):
+- **Login:** HTTP Basic (`Authorization: Basic …`), over HTTPS with a certificate the browser
+  does not trust. The switch's clock is not set (2017).
+- **Firmware** ("Software Upload"): `GET /config/firmware`, then `POST /config/firmware`
+  (`multipart/form-data`, file in `firmware`; "Force Cool Restart" `coolstart` unticked: not
+  sent).
+- **Configuration** ("Upload Configuration"):
+  - `GET /config/icfg_conf_get_file_list?op=upload` answers `OK*<file>*…*`, `ERR_LOCK` or
+    `ERR`;
+  - then `POST /config/icfg_conf_upload` (`file_name`, `merge`, `syntax_check`,
+    `source_file`).
+
+**Decision (product owner, 2026-12-03: record once, then automate; the web page at the network
+address, TFTP at the bench address; Force Cool Restart unticked).**
+- **Choosing the web page:** a driver with the new capability `WEB_FILE_UPLOAD` (the LIG1014A)
+  gets `file_transport = "web"` from the service when the plan runs at its network address. No
+  TFTP server is started for it.
+- **Firmware through the web page:**
+  1. the page's own request, then the form with the image;
+  2. the restart the switch starts by itself, detected as after a TFTP upgrade (session closed
+     or SSH port down);
+  3. the plan's usual steps: wait until it answers, then `show version`.
+  
+  The backup bank is the same upload a second time.
+- **File through the web page:**
+  1. the file list (`ERR_LOCK` → refused: another I/O operation is in progress; no
+     `startup-config` → refused);
+  2. the upload into `startup-config` (replace: `merge=false`, `syntax_check=false`);
+  3. an answer with error words → not restarted;
+  4. else `reload cold` over SSH, as after a TFTP load.
+  
+  The proof is the existing check after the restart (its name and the file's lines). The
+  switch's answer text to an upload is not yet known on the bench; it is recorded as device
+  output.
+- **Its certificate:** pinned, because a self-signed certificate on a switch whose clock is not
+  set cannot be checked by chain or dates.
+  - The SHA-256 of the certificate seen first is kept for the device
+    (`observed_facts.web_certificate_sha256`, audited `device.web_certificate_pinned`).
+  - A different one is refused **before the login is sent**.
+  - **Forget its web certificate…** on the device menu (a person's decision, audited, e.g.
+    after the unit was replaced): the next upload keeps the one it shows then.
+- **The login:** sent only over that checked connection; never in a message, event, log or the
+  audit.
+- Not yet run by UNDM on hardware.
