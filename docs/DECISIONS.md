@@ -2865,3 +2865,41 @@ UNDM showed its bytes.
 Which of these the switch requires is still to be seen. The browser's own request headers for
 the list were asked for. A retry stops at the list, before anything is uploaded, if the switch
 still refuses.
+
+### D-153 The Black Box web page: its start page first, its session cookies sent back (2026-12-03, v119)
+
+**Bench (v118, 13:04 UTC):** the switch still sent UNDM's request for its file list to its
+start page (`302 → /`). Nothing was changed.
+
+**The browser's request headers for the list (bench, 13:13 UTC, answered 200):** `Accept: */*`,
+`Accept-Encoding`, `Accept-Language`, `Authorization: Basic …`, `Cache-Control: max-age=0`,
+`Connection: keep-alive`, **`Cookie` with two cookies, `seid` and `sesslid`** (values not
+recorded), `If-Modified-Since: 0`, `Referer` to `icfg_conf_upload.htm`, the browser's
+`Sec-Fetch-*` / `Sec-Ch-Ua*` and `User-Agent`. The answer: `200 OK`, `Content-Type: text/html;
+charset=iso-8859-1`, `Transfer-Encoding: chunked`, `Cache-Control: no-cache`, not compressed.
+Everything UNDM sends since v118 matches, **except the cookies**: UNDM had none. A browser opens
+the switch's start page (`/`) and its frames (`top.htm`, `navbar.htm`, `main.htm`) before any
+page; UNDM opened only the upload page.
+
+**Decision.**
+- UNDM opens the start page first, then the frames it names (on the same switch, `.htm` only, at
+  most four), or, when it names none (its script may write them), the three a browser loaded on
+  the bench. Then the upload page, then the page's own request, then the form. Every cookie the
+  switch sets on any of these is kept for the job and sent back with each later request.
+- If a request of the page is still sent to the start page and the switch set a cookie on the
+  way, UNDM opens the page and asks once more, as a person clicking the page again would. Never
+  more than once.
+- The message for a request sent to the start page names the cookies the switch gave UNDM
+  against the two a browser sends: "it gave UNDM no cookie (a browser on its page sends seid and
+  sesslid)". Names only, never values.
+- An upload answered with a redirect to the start page is no answer: the plan fails with "UNDM
+  cannot tell whether it took it", and the switch is not restarted.
+- `X-ReadOnly` is read on the answers to the page's own requests and the form, as its
+  `lib/ajax.js` does, not on a page a browser opens.
+- Not done: no browser `User-Agent` or `Sec-*` headers (UNDM does not pretend to be a browser),
+  and still one connection per request.
+
+**Still unknown (Q-72):** where `seid` and `sesslid` come from: a `Set-Cookie` of the switch (on
+which answer) or the pages' scripts. If v119 still stops, its message says whether the switch set
+UNDM any cookie, and a search for `sesslid` in the browser's loaded sources (F12 → Sources →
+Ctrl+Shift+F) shows a script that sets it.

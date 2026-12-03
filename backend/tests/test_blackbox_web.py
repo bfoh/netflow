@@ -19,6 +19,13 @@ LOGIN = Credentials("admin", "Example-Web-Only-7")
 FILE = ("hostname abc-bbsw01\nvlan 1001\n!\ninterface GigabitEthernet 1/1\n!\n"
         "interface GigabitEthernet 1/2\n!\ninterface vlan 1\n ip address 192.0.2.1 "
         "255.255.255.0\n!\nend\n")
+# What a browser opens first (D-153): the start page and its frames.
+START = [("GET", "/"), ("GET", "/top.htm"), ("GET", "/navbar.htm"), ("GET", "/main.htm")]
+LIST = "/config/icfg_conf_get_file_list?op=upload"
+
+
+def asked(page):
+    return [(x.method, x.path) for x in page.received]
 
 
 @pytest.fixture
@@ -52,7 +59,7 @@ def test_firmware_goes_through_its_web_page_as_its_page_sends_it(web):
     r = d.stage_firmware(img)
     assert r.ok, (r.message, r.diagnostics)
     assert "through its web page" in r.message and "closed the session to restart" in r.message
-    assert [(x.method, x.path) for x in page.received] == [
+    assert asked(page) == START + [
         ("GET", "/upload.htm"), ("GET", "/config/firmware"), ("POST", "/config/firmware")]
     post = page.received[-1]
     assert post.authorized and list(post.fields) == ["firmware"]  # no coolstart (unticked)
@@ -70,9 +77,8 @@ def test_the_file_goes_into_its_startup_configuration_then_reload_cold(web):
     r = d.apply_configuration(FILE, ApplyMode.REPLACE)
     assert r.ok, (r.message, r.diagnostics)
     assert "through its web page" in r.message and "reload cold" in r.message
-    assert [(x.method, x.path) for x in page.received] == [
-        ("GET", "/icfg_conf_upload.htm"), ("GET", "/config/icfg_conf_get_file_list?op=upload"),
-        ("POST", "/config/icfg_conf_upload")]
+    assert asked(page) == START + [
+        ("GET", "/icfg_conf_upload.htm"), ("GET", LIST), ("POST", "/config/icfg_conf_upload")]
     post = page.received[-1]
     assert list(post.fields) == ["file_name", "merge", "syntax_check", "source_file"]
     assert (post.fields["file_name"], post.fields["merge"], post.fields["syntax_check"]) == (
@@ -136,11 +142,9 @@ def test_a_redirect_on_the_switch_is_followed_and_its_cookie_sent_back(web):
     page.list_redirect = "/config/icfg_conf_get_file_list_x?op=upload"
     r = d.apply_configuration(FILE, ApplyMode.REPLACE)
     assert r.ok, (r.message, r.diagnostics)
-    paths = [(x.method, x.path) for x in page.received]
-    assert paths[:4] == [("GET", "/icfg_conf_upload.htm"),
-                         ("GET", "/config/icfg_conf_get_file_list?op=upload"),
-                         ("GET", page.list_redirect), ("GET", page.list_redirect)]
-    assert "seid=abc123" in page.received[3].headers.get("Cookie", "")
+    assert asked(page)[4:8] == [("GET", "/icfg_conf_upload.htm"), ("GET", LIST),
+                                ("GET", page.list_redirect), ("GET", page.list_redirect)]
+    assert "seid=abc123" in page.received[7].headers.get("Cookie", "")
     assert "seid=abc123" in page.received[-1].headers.get("Cookie", "")  # the upload too
     assert "abc123" not in repr(r)  # the cookie's value is never shown
 
@@ -152,7 +156,8 @@ def test_a_redirect_away_from_the_switch_is_not_followed(web):
     assert not r.ok and r.diagnostics["unchanged"] is True
     assert "302 → https://198.51.100.200/config/x" in r.message
     assert "does not follow it or send the login there" in r.message
-    assert len(page.received) == 2 and sw.startup is None  # the page, then the list
+    assert asked(page) == START + [("GET", "/icfg_conf_upload.htm"), ("GET", LIST)]
+    assert sw.startup is None
 
 
 def test_a_read_only_login_is_refused_before_any_upload(web):
@@ -183,8 +188,8 @@ def test_the_page_is_loaded_first_and_named_in_referer_with_answers_compressed(w
     page.gzip_all = page.require_page = True  # synthetic: list only from its page
     r = d.apply_configuration(FILE, ApplyMode.REPLACE)
     assert r.ok, (r.message, r.diagnostics)
-    lst, post = page.received[1], page.received[2]
-    assert page.received[0].path == "/icfg_conf_upload.htm"
+    lst, post = page.received[5], page.received[6]
+    assert page.received[4].path == "/icfg_conf_upload.htm" and lst.path == LIST
     assert lst.headers["Referer"].endswith("/icfg_conf_upload.htm")
     assert lst.headers["If-Modified-Since"] == "0" and lst.headers["Accept"] == "*/*"
     assert post.headers["Referer"].endswith("/icfg_conf_upload.htm")
@@ -201,6 +206,8 @@ def test_being_sent_to_the_start_page_is_said_in_words_not_bytes(web):
            "Managed Ethernet Switch') instead of /config/icfg_conf_get_file_list?op=upload" \
            in r.message
     assert "\\x8b" not in r.message and "\x8b" not in r.message
+    assert "it gave UNDM no cookie (a browser on its page sends seid and sesslid)" in r.message
+    assert asked(page).count(("GET", LIST)) == 1  # no cookie came: not asked again
 
 
 def test_the_firmware_page_is_loaded_first_too(web):
@@ -208,10 +215,79 @@ def test_the_firmware_page_is_loaded_first_too(web):
     page.gzip_all = True
     r = d.stage_firmware(img)
     assert r.ok, (r.message, r.diagnostics)
-    get_fw = page.received[1]
+    get_fw = page.received[5]
     assert get_fw.path == "/config/firmware" and get_fw.headers["Referer"].endswith("/upload.htm")
-    assert page.received[2].headers["Origin"].startswith("https://127.0.0.1")
+    assert page.received[6].headers["Origin"].startswith("https://127.0.0.1")
     assert "Firmware update in progress" in " ".join(r.data["notes"])
+
+
+# -- the start page first, its session cookies (D-153) ---------------------------------------
+def test_the_start_page_is_opened_first_and_its_cookies_go_with_every_request(web):
+    d, sw, page, img = web
+    page.gzip_all, page.session_cookies = True, "start"  # synthetic
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    assert asked(page) == START + [("GET", "/icfg_conf_upload.htm"), ("GET", LIST),
+                                   ("POST", "/config/icfg_conf_upload")]
+    for x in page.received[1:]:
+        assert x.headers["Cookie"] == "seid=101; sesslid=202", x.path
+    assert all(x.headers["Referer"].endswith(f"127.0.0.1:{d.web_port}/")
+               for x in page.received[1:5])
+    assert "web page set cookies: seid, sesslid" in r.data["notes"]
+    assert "101" not in repr(r) and "202" not in repr(r)  # values never shown
+    assert sw.startup == FILE
+
+
+def test_the_firmware_goes_with_the_cookies_of_its_start_page(web):
+    d, sw, page, img = web
+    page.session_cookies = "start"
+    r = d.stage_firmware(img)
+    assert r.ok, (r.message, r.diagnostics)
+    assert asked(page)[:5] == START + [("GET", "/upload.htm")]
+    assert page.received[-1].headers["Cookie"] == "seid=101; sesslid=202"
+
+
+def test_a_cookie_given_on_the_way_to_the_start_page_is_used_once_more(web):
+    d, sw, page, img = web
+    page.session_cookies = "redirect"  # synthetic: the 302 → / sets them
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert r.ok, (r.message, r.diagnostics)
+    assert asked(page) == START + [
+        ("GET", "/icfg_conf_upload.htm"), ("GET", LIST), ("GET", "/"),
+        ("GET", "/icfg_conf_upload.htm"), ("GET", LIST), ("POST", "/config/icfg_conf_upload")]
+    assert page.received[-2].headers["Cookie"] == "seid=101; sesslid=202"
+
+
+def test_frames_from_its_script_are_the_ones_a_browser_loaded(web):
+    d, sw, page, img = web
+    page.start_html = ("<html><head><title>x</title><script src='lib/frames_handler.js'>"
+                       "</script></head><body></body></html>")  # frames written by script
+    assert "startup-config" in d._web().file_list()
+    assert asked(page)[:4] == START
+    page.received.clear()
+    page.start_html = ('<frameset><frame src="https://198.51.100.200/top.htm">'
+                       '<frame src="menu.htm"></frameset>')
+    assert "startup-config" in d._web().file_list()
+    assert asked(page)[:3] == [("GET", "/"), ("GET", "/menu.htm"),
+                               ("GET", "/icfg_conf_upload.htm")]  # never another host
+
+
+def test_the_start_page_after_the_upload_is_no_answer_and_nothing_restarts(web):
+    d, sw, page, img = web
+    page.post_redirect = "/"
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert not r.ok and r.diagnostics["unchanged"] is False
+    assert "after the upload the switch sent UNDM to its start page (303 → /" in r.message
+    assert "cannot tell whether it took it" in r.message and "check it" in r.message
+    assert sw.restarts == 0 and "reload cold" not in sw.commands
+
+
+def test_x_readonly_is_read_on_its_scripts_requests_not_on_a_page(web):
+    d, sw, page, img = web
+    page.x_readonly = "true"
+    r = d.apply_configuration(FILE, ApplyMode.REPLACE)
+    assert not r.ok and "may only read" in r.message
+    assert asked(page)[-1] == ("GET", LIST)  # the pages opened; the list refused it
 
 
 # -- a plan at the network address (service, D-150) ------------------------------------------

@@ -14,6 +14,11 @@ on the bench (2026-12-03, REFERENCE_ANALYSIS Q-72):
   ``If-Modified-Since: 0``; the browser follows redirects by itself and sends back what the
   switch set as cookies; the answer header ``X-ReadOnly`` "null" means too few rights, "true"
   read only (D-151, after a first run was answered 302 on the bench).
+- A browser opens the switch's start page (``/``, a frameset of ``top.htm``, ``navbar.htm`` and
+  ``main.htm``) before any of its pages, and its requests carry the switch's session cookies
+  ``seid`` and ``sesslid`` (its request headers for the file list, bench 2026-12-03 13:13; the
+  values were not recorded). Without them the switch sends a request for data to its start
+  page (``302 → /``, D-153). Where the cookies come from is not yet known (Q-72).
 - Configuration (``icfg_conf_upload.htm``, "Upload Configuration"): the page first asks
   ``GET /config/icfg_conf_get_file_list?op=upload``, answered ``OK*<file>*<file>*…*`` (names
   escaped), ``ERR_LOCK`` (another I/O operation is in progress) or ``ERR``; its form posts
@@ -63,7 +68,17 @@ class WebAnswer:
 
 
 _PAGE_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+START_PAGE = "/"
 CONFIG_PAGE, FIRMWARE_PAGE = "/icfg_conf_upload.htm", "/upload.htm"
+# The frames a browser loaded after the start page (bench, Network tab, 2026-12-03); used when
+# the start page does not name its frames itself (its script may write them).
+START_FRAMES = ("/top.htm", "/navbar.htm", "/main.htm")
+# The cookies a browser sends with the page's requests (bench, 2026-12-03 13:13; names only).
+BROWSER_COOKIES = ("seid", "sesslid")
+
+
+class StartPageError(WebError):
+    """A request was sent to the switch's start page instead of being answered (D-152)."""
 
 
 def readable(text: str, limit: int = 120) -> str:
@@ -115,6 +130,7 @@ class LigWebClient:
         self.pin = pin  # expected SHA-256 of the certificate (hex), None on first use
         self.seen: str | None = None  # the certificate's SHA-256 this time
         self._cookies: dict[str, str] = {}  # set by the switch, sent back (values never shown)
+        self._last_html = ""  # the last answer as it came, for the frames of its start page
         token = base64.b64encode(f"{credentials.username}:{credentials.password}".encode())
         self._authorization = "Basic " + token.decode()
 
@@ -188,6 +204,18 @@ class LigWebClient:
                 raw = gzip.decompress(raw)
         return response.status, response.msg, raw.decode("iso-8859-1", "replace")
 
+    def _cookie_words(self) -> str:
+        """Which cookies the switch gave UNDM, against those a browser sends (names only)."""
+        have = sorted(self._cookies)
+        lacking = [c for c in BROWSER_COOKIES if c not in self._cookies]
+        browser = " and ".join(BROWSER_COOKIES)
+        if not have:
+            return f"it gave UNDM no cookie (a browser on its page sends {browser})"
+        if lacking:
+            return (f"it gave UNDM the cookies {', '.join(have)}, not "
+                    f"{' and '.join(lacking)} (a browser on its page sends {browser})")
+        return f"with its cookies {', '.join(have)}"
+
     def _same_switch(self, current: str, location: str) -> str | None:
         """The path a redirect asks for, if it stays on this switch over HTTPS; else None."""
         base = f"https://{self.address}:{self.port}{current}"
@@ -223,20 +251,28 @@ class LigWebClient:
             hops.append(f"{status} → {target}")
             method, path, body, content_type = "GET", target, None, None
             status, msg, text = self._once(method, path, body, content_type, wait, page)
+        self._last_html = text
         via = f" (after {'; '.join(hops)})" if hops else ""
-        if data and hops and path == "/":
+        if (data or posted) and hops and path == START_PAGE:
             title = _title(text)
-            raise WebError(f"the switch sent UNDM to its start page ({'; '.join(hops)}"
-                           f"{', titled ' + repr(title) if title else ''}) instead of {asked}",
-                           sent=posted)
+            where = f"{'; '.join(hops)}{', titled ' + repr(title) if title else ''}"
+            if posted:  # its start page is no answer to the upload (D-153)
+                raise StartPageError(
+                    f"after the upload the switch sent UNDM to its start page ({where}), not "
+                    f"an answer, so UNDM cannot tell whether it took it; "
+                    f"{self._cookie_words()}", sent=True)
+            raise StartPageError(f"the switch sent UNDM to its start page ({where}) instead of "
+                                 f"{asked}; {self._cookie_words()}")
         if status == 401:
             raise WebError(f"its web page refused the login (HTTP 401){via}: check the "
                            "device's login", sent=posted and bool(hops))
         if status >= 400:
             raise WebError(f"its web page answered HTTP {status} to {method} {path}{via}: "
                            f"{readable(text, 200)}", sent=posted)
-        # Its pages' lib/ajax.js: "null" → insuf_priv_lvl.htm, "true" → read only.
-        readonly = msg.get("X-ReadOnly")
+        # Its pages' lib/ajax.js reads it on its own requests (not on a page a browser opens):
+        # "null" → insuf_priv_lvl.htm, "true" → read only.
+        opened = method == "GET" and (path == START_PAGE or path.split("?")[0].endswith(".htm"))
+        readonly = None if opened else msg.get("X-ReadOnly")
         if readonly == "null":
             raise WebError("its web page says this login has too few rights (X-ReadOnly: "
                            "null)", sent=posted)
@@ -246,21 +282,51 @@ class LigWebClient:
         words = readable(text, 600)
         return WebAnswer(status, words, tuple(hops), tuple(sorted(self._cookies)))
 
+    # -- what a browser does ---------------------------------------------------------------
+    def open_start_page(self) -> None:
+        """The switch's start page and the frames it is made of, as a browser opens them before
+        any page (D-153). Their cookies are kept. A frame's own answer is not checked; the
+        certificate and the login are, on every connection."""
+        self.request("GET", START_PAGE)
+        named = re.findall(r"(?is)<frame\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)",
+                           self._last_html)
+        frames = [p for p in (self._same_switch(START_PAGE, src) for src in named)
+                  if p and p.split("?")[0].endswith(".htm")][:4] or list(START_FRAMES)
+        for frame in frames:
+            self._once("GET", frame, None, None, self.timeout, START_PAGE)
+
+    def _open(self, page: str) -> None:
+        self.open_start_page()
+        self.request("GET", page, page=START_PAGE)
+
+    def _ask(self, path: str, page: str) -> WebAnswer:
+        """A request of ``page``'s script. If the switch sends it to its start page and sets a
+        cookie on the way, the page is opened and the request made once more with it, as a
+        person clicking the page again would."""
+        before = dict(self._cookies)
+        try:
+            return self.request("GET", path, page=page, data=True)
+        except StartPageError:
+            if self._cookies == before:
+                raise
+        self.request("GET", page, page=START_PAGE)
+        return self.request("GET", path, page=page, data=True)
+
     # -- what the switch's pages do ---------------------------------------------------------
     def upload_firmware(self, data: bytes, filename: str, timeout: float) -> WebAnswer:
-        """'Software Upload' as a browser goes through it (D-152): the page, its own request,
-        then the form (no coolstart)."""
-        self.request("GET", FIRMWARE_PAGE)
-        self.request("GET", "/config/firmware", page=FIRMWARE_PAGE)
+        """'Software Upload' as a browser goes through it (D-152, D-153): its start page, the
+        page, its own request, then the form (no coolstart)."""
+        self._open(FIRMWARE_PAGE)
+        self._ask("/config/firmware", FIRMWARE_PAGE)
         body, ctype = multipart([], "firmware", filename, data, "application/octet-stream")
         return self.request("POST", "/config/firmware", body, ctype, timeout=timeout,
                             page=FIRMWARE_PAGE)
 
     def file_list(self) -> list[str]:
-        """'Upload Configuration': the page, then the files its script asks for (D-152)."""
-        self.request("GET", CONFIG_PAGE)
-        answer = self.request("GET", "/config/icfg_conf_get_file_list?op=upload",
-                              page=CONFIG_PAGE, data=True)
+        """'Upload Configuration': its start page, the page, then the files its script asks
+        for (D-152, D-153)."""
+        self._open(CONFIG_PAGE)
+        answer = self._ask("/config/icfg_conf_get_file_list?op=upload", CONFIG_PAGE)
         fields = answer.text.split("*")
         if fields[0] == "ERR_LOCK":
             raise WebError("its web page says another I/O operation is in progress; try again "

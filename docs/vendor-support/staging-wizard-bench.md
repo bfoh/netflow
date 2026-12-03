@@ -44,6 +44,20 @@ Read-only: nothing is changed on the BBU, so the staged unit can be used.
    sent after it.
 4. **Copy the result** and send it (it contains no password). It answers Q-66.
 
+## What is new in v119: the Black Box web page's start page and its cookies (D-153)
+1. Run the updater; restart the backend (no database change).
+2. Run the Black Box's **Load a new configuration…** at its network address again. Your
+   browser's request for the file list carried two cookies of the switch (`seid`, `sesslid`)
+   that UNDM did not have. UNDM now opens the switch's start page first, as your browser does,
+   and sends back any cookie the switch gives it.
+3. If it stops at the list again, nothing is uploaded; the message now says which cookies the
+   switch gave UNDM ("it gave UNDM no cookie …"). Please send it. Then, in the browser on the
+   switch's page: F12 → **Sources** → press **Ctrl+Shift+F** → type `sesslid` → Enter, and send
+   a screenshot of the lines it finds (black out the switch's address). It shows whether a
+   script of the page makes that cookie.
+4. If it gets past the list, the switch is restarted (`reload cold`): run it where that is
+   allowed, and send the plan's events.
+
 ## What is new in v118: the Black Box web page opened first, as a browser does (D-152)
 1. Run the updater; restart the backend (no database change).
 2. Run the Black Box's **Load a new configuration…** at its network address again. v117 was

@@ -50,7 +50,11 @@ firmware and its file through the switch's own web page, over HTTPS, with the de
 is not set, so UNDM pins the certificate it saw first (SHA-256, kept on the device, audited) and
 refuses a different one before sending the login; a person can make UNDM forget it (audited). The
 login never appears in a message, event, log or the audit. Only the two upload forms the switch's
-own pages post are used (Q-72); nothing else on its web page is changed.
+own pages post are used (Q-72); nothing else on its web page is changed. Before them UNDM opens
+only pages a browser opens (its start page, the frames it names and the upload page), read only.
+The cookies the switch sets are kept for one job and sent back to it only; their values never
+appear in a message, event, log or the audit, only their names (D-153). A browser's session
+cookies seen in a bench screenshot were not recorded.
 
 A FortiGate full backup or a complete 2930F file is written to a private temporary file only
 for the moment of the transfer, under a neutral name, and deleted straight after.

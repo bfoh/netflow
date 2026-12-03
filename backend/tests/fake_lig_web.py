@@ -41,6 +41,9 @@ def self_signed(directory: Path) -> tuple[Path, Path, str]:
     return cert_path, key_path, hashlib.sha256(der).hexdigest()
 
 
+SESSION = ("seid=101; Path=/", "sesslid=202; Path=/")  # synthetic values
+
+
 @dataclass
 class Received:
     method: str
@@ -77,6 +80,14 @@ class FakeLigWeb:
     require_page: bool = False
     list_to_root: bool = False
     pages_loaded: set[str] = field(default_factory=set)
+    # D-153 (SYNTHETIC; where the bench switch's session cookies come from is not known, Q-72):
+    # "start": its start page sets seid and sesslid; "redirect": the 302 → / of a request
+    # without them sets them. Either way /config/... without both is sent 302 → /.
+    session_cookies: str | None = None
+    start_html: str = ('<html><head><title>LIG1014A Industrial Managed Ethernet Switch</title>'
+                       '</head><frameset rows="80,*"><frame src="top.htm" name="top">'
+                       '<frameset cols="200,*"><frame src="navbar.htm" name="contents">'
+                       '<frame src="main.htm" name="main"></frameset></frameset></html>')
     _server: http.server.ThreadingHTTPServer | None = None
 
     def start(self) -> int:
@@ -91,8 +102,13 @@ class FakeLigWeb:
                 token = base64.b64encode(f"{web.username}:{web.password}".encode()).decode()
                 return self.headers.get("Authorization") == f"Basic {token}"
 
+            def _has_session(self) -> bool:
+                sent = {c.strip() for c in (self.headers.get("Cookie") or "").split(";")}
+                return all(c.split(";")[0] in sent for c in SESSION)
+
             def _send(self, status: int, body: str, ctype: str = "text/html",
-                      extra: dict[str, str] | None = None) -> None:
+                      extra: dict[str, str] | None = None,
+                      cookies: tuple[str, ...] = ()) -> None:
                 data = body.encode("iso-8859-1")
                 if web.gzip_all:
                     data = gzip.compress(data)
@@ -103,6 +119,8 @@ class FakeLigWeb:
                     self.send_header("WWW-Authenticate", 'Basic realm="switch"')
                 for name, value in (extra or {}).items():
                     self.send_header(name, value)
+                for cookie in cookies:
+                    self.send_header("Set-Cookie", cookie)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -120,9 +138,12 @@ class FakeLigWeb:
                 if web.require_ims and self.headers.get("If-Modified-Since") != "0":
                     return self._send(302, redirect, extra={"Location": "/"})
                 if self.path == "/":
-                    return self._send(200, "<html><head><title>LIG1014A Industrial Managed "
-                                           "Ethernet Switch</title></head><frameset></frameset>"
-                                           "</html>")
+                    return self._send(200, web.start_html, cookies=SESSION if
+                                      web.session_cookies == "start" else ())
+                if web.session_cookies and self.path.startswith("/config/") \
+                        and not self._has_session():
+                    return self._send(302, redirect, extra={"Location": "/"}, cookies=SESSION
+                                      if web.session_cookies == "redirect" else ())
                 if self.path.endswith(".htm"):
                     web.pages_loaded.add(self.path)
                 if self.path == "/config/icfg_conf_get_file_list?op=upload" and (
@@ -161,6 +182,8 @@ class FakeLigWeb:
                 web.received.append(rec)
                 if not ok:
                     return self._send(401, "Unauthorized")
+                if web.session_cookies and not self._has_session():
+                    return self._send(302, "Found", extra={"Location": "/"})
                 if self.path == "/config/firmware":
                     web.switch.web_image(rec.fields.get("firmware", b""))  # type: ignore[attr-defined]
                     return self._send(200, web.firmware_answer)
